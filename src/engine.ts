@@ -19,6 +19,8 @@ export interface EngineEvents {
   onFps?: (fps: number, detectMs: number) => void;
   /** Guidance messages, so the app can caption them. */
   onSpeak?: (text: string) => void;
+  /** UI only: direction from the finger to the current target (x right, y down), for the on-screen mascot. */
+  onGuide?: (dx: number, dy: number, distance: number) => void;
 }
 
 const MOTION_W = 48;
@@ -354,6 +356,7 @@ export class Engine {
     }
     const dir = directionTo(target, reading.x, reading.y);
     updateGuide(Math.min(1, dir.distance / 0.5), { dx: dir.dx, dy: dir.dy });
+    this.events.onGuide?.(dir.dx, dir.dy, dir.distance);
     if (dir.distance === 0) {
       if (!this.dwellSince) this.dwellSince = now;
       if (!this.dwelled && now - this.dwellSince > 350) {

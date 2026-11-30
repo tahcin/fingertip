@@ -9,6 +9,8 @@ import { listLocal, savePanel, syncFromCloud, sharePanel, loadShared, type Saved
 import { checkPlan, rulePlan, parseDuration } from "./lib/plan";
 import { quickIntent, matchKey } from "./lib/intent";
 import { createListener, type Listener } from "./lib/voice";
+import { Tip, type TipMood } from "./ui/Tip";
+import { Landing } from "./ui/Landing";
 
 type Phase = "welcome" | "loading" | "ready";
 
@@ -98,6 +100,15 @@ export default function App() {
     }
   });
   const [politeMsg, setPoliteMsg] = useState("");
+  const [cheer, setCheer] = useState(false);
+  const [lost, setLost] = useState(false);
+  const tipRef = useRef<HTMLSpanElement>(null);
+  const cheerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const celebrate = useCallback((ms = 2600) => {
+    setCheer(true);
+    clearTimeout(cheerTimer.current);
+    cheerTimer.current = setTimeout(() => setCheer(false), ms);
+  }, []);
 
   const mapRef = useRef(map);
   mapRef.current = map;
@@ -471,7 +482,12 @@ export default function App() {
           setPoliteMsg(t);
         },
         onStepReached: (i) => setStepIndex(i),
+        onGuide: (dx, dy, d) => {
+          const el = tipRef.current;
+          if (el) el.style.setProperty("--tip-angle", `${d === 0 ? 90 : Math.round((Math.atan2(dy, dx) * 180) / Math.PI)}deg`);
+        },
         onTaskDone: () => {
+          celebrate();
           setStepIndex(-1);
           setSteps([]);
           setTimeout(() => readRef.current("All done. The display shows: "), 900);
@@ -482,6 +498,7 @@ export default function App() {
           if (i < total - 1) setTimeout(() => readRef.current("Display: "), 700);
         },
         onLost: (lost) => {
+          setLost(lost);
           if (lost) {
             earcon("edge");
             say("I have lost the panel. Point the camera back at it. I will not name keys until I can see it again.");
@@ -529,7 +546,7 @@ export default function App() {
         setStatus((e as Error).message);
       }
     },
-    [cameraId, nano, say],
+    [cameraId, nano, say, celebrate],
   );
 
   const useSaved: (p: SavedPanel) => Promise<void> = useCallback(
@@ -621,13 +638,29 @@ export default function App() {
             ? "Checking Gemini Nano"
             : "No Gemini Nano, cloud fallback";
 
+  const tipMood: TipMood = lost
+    ? "worried"
+    : cheer
+      ? "celebrate"
+      : listening
+        ? "listen"
+        : busy
+          ? "think"
+          : steps.length
+            ? "point"
+            : hover
+              ? "happy"
+              : "idle";
+
   const busyText: Record<string, string> = { map: "Reading every key", plan: "Planning", describe: "Describing", understand: "Thinking" };
 
   return (
     <div className="page">
-      <header className="top">
+      <header className={`top ${phase === "ready" ? "" : "top-dark"}`}>
         <div className="brand">
-          <span className="mark" aria-hidden="true" />
+          <span className="mark" aria-hidden="true">
+            <Tip mood="idle" size={34} />
+          </span>
           <span>Fingertip</span>
         </div>
         <div className="chips" aria-label="Status">
@@ -638,81 +671,40 @@ export default function App() {
         </div>
       </header>
 
-      <main className="main">
-        <section className="intro" hidden={phase === "ready"}>
-          <div className="hero">
-            <div className="hero-copy">
-              <h1>Hear the button under your finger.</h1>
-              <p className="lede">
-                Flat touch panels on microwaves, washing machines and lifts have no bumps to feel. Point a camera at one, hover a finger over it, and Fingertip
-                names each key out loud and guides you to the one you need.
-              </p>
-              <div className="row actions">
-                <button className="primary big" onClick={() => start()} disabled={phase === "loading"}>
-                  {phase === "loading" ? status || "Starting" : "Start with camera"}
+      {phase !== "ready" && (
+        <Landing
+          busy={phase === "loading"}
+          onSample={() => start(SAMPLES[0].src)}
+          onCamera={() => start()}
+          actions={
+            <>
+              <button className="signal big" onClick={() => start()} disabled={phase === "loading"}>
+                {phase === "loading" ? status || "Starting" : "Start with camera"}
+              </button>
+              <button className="ghost-dark big" onClick={() => start(SAMPLES[0].src)} disabled={phase === "loading"}>
+                Try a sample panel
+              </button>
+              {footageParam && (
+                <button className="ghost-dark big" onClick={() => start(undefined, footageParam)} disabled={phase === "loading"}>
+                  Run on recorded video
                 </button>
-                {footageParam && (
-                  <button className="big" onClick={() => start(undefined, footageParam)} disabled={phase === "loading"}>
-                    Run on recorded video
-                  </button>
-                )}
-                <label className="file-btn">
-                  <input
-                    type="file"
-                    accept="video/*"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) start(undefined, URL.createObjectURL(f));
-                    }}
-                  />
-                  Use a video file
-                </label>
-                <button className="big" onClick={() => start(SAMPLES[0].src)} disabled={phase === "loading"}>
-                  Try a sample panel
-                </button>
-              </div>
-              <p className="fine">No webcam? The sample uses a photo of a real microwave and your mouse plays the finger. Headphones help.</p>
-            </div>
-            <div className="hero-visual" aria-hidden="true">
-              <div className="demo">
-                <div className="demo-panel">
-                  {["Defrost", "Reheat", "Popcorn", "Power", "Clock", "Timer", "Stop", "Start", "+30 sec"].map((k) => (
-                    <span key={k} className={`demo-key ${k === "Start" ? "target" : ""}`}>
-                      {k}
-                      {k === "Start" && <span className="demo-finger" />}
-                    </span>
-                  ))}
-                </div>
-                <div className="demo-now">Start</div>
-                <p className="demo-caption">Start is under your finger. Press it.</p>
-              </div>
-            </div>
-          </div>
-          <ol className="how" aria-label="How it works">
-            <li>
-              <span className="how-num">1</span>
-              <div>
-                <h2>Map once, in the cloud</h2>
-                <p>Gemini reads one photo of the panel and learns every key. The map is saved on your device.</p>
-              </div>
-            </li>
-            <li>
-              <span className="how-num">2</span>
-              <div>
-                <h2>Explore on your device</h2>
-                <p>Finger tracking and speech run locally every frame, with no internet and no video leaving your device.</p>
-              </div>
-            </li>
-            <li>
-              <span className="how-num">3</span>
-              <div>
-                <h2>Do a task</h2>
-                <p>Say what you want, like "reheat for two minutes", and Fingertip guides your finger key by key.</p>
-              </div>
-            </li>
-          </ol>
-        </section>
-
+              )}
+              <label className="file-btn">
+                <input
+                  type="file"
+                  accept="video/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) start(undefined, URL.createObjectURL(f));
+                  }}
+                />
+                Use a video file
+              </label>
+            </>
+          }
+        />
+      )}
+      <main className={`main ${phase === "ready" ? "" : "main-idle"}`}>
         <section className={`stage ${phase === "ready" ? "" : "stage-hidden"}`} aria-label="Camera view">
           <div
             className={`frame ${sampleMode ? "sample" : ""}`}
@@ -726,11 +718,17 @@ export default function App() {
           >
             <video ref={videoRef} playsInline muted aria-hidden="true" />
             <canvas ref={canvasRef} aria-hidden="true" />
+            <span className="vf" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
             {busy && <div className="hint scanning">{busyText[busy] ?? "Working"}</div>}
           </div>
           <div className="now">
-            <div className="now-label" aria-hidden="true">
-              {hover ? hover.label : handSeen ? (map ? "Between keys" : "Finger found") : map ? "Hover a finger over the panel" : "Say: map this"}
+            <div className={`now-label ${hover ? "now-key" : ""}`} aria-hidden="true" key={hover ? hover.label : "none"}>
+              <span>{hover ? hover.label : handSeen ? (map ? "Between keys" : "Finger found") : map ? "Hover a finger over the panel" : "Say: map this"}</span>
             </div>
             {caption && (
               <p className="caption">
@@ -743,19 +741,22 @@ export default function App() {
         {phase === "ready" && (
           <section className="controls" aria-label="Controls">
             <div className="talk">
+              <div className="talk-top">
+                <Tip ref={tipRef} mood={tipMood} size={88} className="talk-tip" />
+                <p className="talk-hint">
+                  {heard ? (
+                    <>
+                      You said: <strong>{heard}</strong>
+                    </>
+                  ) : (
+                    <>Press Talk or the space bar, then say "map this", "where is Start?" or "reheat for two minutes".</>
+                  )}
+                </p>
+              </div>
               <button className={`talk-btn ${listening ? "on" : ""}`} onClick={talk} aria-pressed={listening}>
                 <span className="mic" aria-hidden="true" />
                 {listening ? "Listening" : "Talk"}
               </button>
-              <p className="talk-hint">
-                {heard ? (
-                  <>
-                    You said: <strong>{heard}</strong>
-                  </>
-                ) : (
-                  <>Press Talk or the space bar, then say "map this", "where is Start?" or "reheat for two minutes".</>
-                )}
-              </p>
             </div>
 
             <ol className="flow">
@@ -867,14 +868,14 @@ export default function App() {
               </p>
               <ul>
                 {log.map((e) => (
-                  <li key={e.id}>
+                  <li key={e.id} className={`src-${e.source}`}>
                     <SourceBadge source={e.source} />
                     <span className="what">{e.what}</span>
                     {e.ms !== undefined && <span className="ms">{(e.ms / 1000).toFixed(1)}s</span>}
                     <span className="sent">Sent: {e.sent}</span>
                   </li>
                 ))}
-                <li>
+                <li className="src-device_only">
                   <SourceBadge source="device_only" />
                   <span className="what">Live finger tracking and speech</span>
                   <span className="sent">Sent: nothing</span>
