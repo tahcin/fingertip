@@ -46,15 +46,55 @@ export function setVolume(v: number): void {
 let voice: SpeechSynthesisVoice | null = null
 let voicesLoaded = false
 
-function pickVoice(list: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
-  const en = list.filter((v) => v.lang.toLowerCase().startsWith('en'))
-  const score = (v: SpeechSynthesisVoice) =>
+// Natural voices first: Premium/Enhanced (macOS, iOS), Natural/Neural (Windows, Edge), Google. On-device voices
+// win ties because key names must be spoken instantly and offline. A voice the person chose always wins.
+const QUALITY = /(premium|enhanced|natural|neural|siri)/i
+
+function voiceScore(v: SpeechSynthesisVoice): number {
+  return (
+    (QUALITY.test(v.name) ? 1000 : 0) +
+    (/google/i.test(v.name) ? 300 : 0) +
     (v.localService ? 100 : 0) +
     (v.lang === navigator.language ? 10 : 0) +
     (/en-(IN|GB|US)/i.test(v.lang) ? 5 : 0) +
-    (v.default ? 2 : 0)
-  en.sort((a, b) => score(b) - score(a))
+    (/(samantha|ava|zoe|allison|susan|daniel|karen|moira|tessa|rishi|veena)/i.test(v.name) ? 20 : 0) -
+    (/(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|ralph|kathy|grandma|grandpa|eddy|flo|reed|rocko|sandy|shelley)/i.test(v.name) ? 500 : 0)
+  )
+}
+
+const VOICE_KEY = 'fingertip.voice'
+
+function pickVoice(list: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  let chosen: string | null = null
+  try {
+    chosen = localStorage.getItem(VOICE_KEY)
+  } catch {
+    /* ignore */
+  }
+  const mine = chosen ? list.find((v) => v.voiceURI === chosen) : undefined
+  if (mine) return mine
+  const en = list.filter((v) => v.lang.toLowerCase().startsWith('en'))
+  en.sort((a, b) => voiceScore(b) - voiceScore(a))
   return en[0] ?? list.find((v) => v.localService) ?? list[0] ?? null
+}
+
+/** English voices on this device, best first, for the voice chooser. */
+export function listVoices(): SpeechSynthesisVoice[] {
+  if (!('speechSynthesis' in window)) return []
+  return speechSynthesis
+    .getVoices()
+    .filter((v) => v.lang.toLowerCase().startsWith('en') && voiceScore(v) > 0)
+    .sort((a, b) => voiceScore(b) - voiceScore(a))
+}
+
+export function chooseVoice(uri: string): void {
+  try {
+    localStorage.setItem(VOICE_KEY, uri)
+  } catch {
+    /* ignore */
+  }
+  const v = speechSynthesis.getVoices().find((x) => x.voiceURI === uri)
+  if (v) voice = v
 }
 
 function loadVoices(): void {
@@ -63,9 +103,15 @@ function loadVoices(): void {
   if (list.length) {
     voice = pickVoice(list)
     voicesLoaded = true
-  } else if (!voicesLoaded) {
-    speechSynthesis.addEventListener('voiceschanged', loadVoices, { once: true })
   }
+  // Voices can arrive late or change (for example after a new voice is downloaded).
+  speechSynthesis.addEventListener('voiceschanged', () => {
+    const l = speechSynthesis.getVoices()
+    if (l.length) {
+      voice = pickVoice(l)
+      voicesLoaded = true
+    }
+  })
 }
 if (typeof window !== 'undefined') loadVoices()
 
@@ -80,7 +126,7 @@ export interface SpeakOptions {
 
 let speaking = false
 
-export function speak(text: string, { interrupt = true, rate = 1.1, pitch = 1, volume = 1 }: SpeakOptions = {}): void {
+export function speak(text: string, { interrupt = true, rate = 1.05, pitch = 1, volume = 1 }: SpeakOptions = {}): void {
   if (!('speechSynthesis' in window) || !text) return
   if (!voicesLoaded) loadVoices()
   if (interrupt) speechSynthesis.cancel()

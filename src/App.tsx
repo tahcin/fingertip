@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Engine } from "./engine";
 import { mapPanel, planTask, readDisplay, describePanel, understand, onDeviceState, prepareOnDevice, type PanelMap, type Source } from "./lib/ai";
 import { loadRemoteConfig, getCloudModelName } from "./lib/firebase";
-import { unlockAudio, speak, earcon, stopSpeaking } from "./lib/audio";
+import { unlockAudio, speak, earcon, stopSpeaking, listVoices, chooseVoice, currentVoice } from "./lib/audio";
 import { spoken, type Button } from "./lib/hittest";
 import { grayFrom, encodeGray, decodeGray, align, alignAcrossDevices, moveBox } from "./lib/align";
 import { listLocal, savePanel, syncFromCloud, sharePanel, loadShared, type SavedPanel } from "./lib/store";
@@ -907,6 +907,25 @@ export default function App() {
                   <button onClick={doLoadCode} disabled={codeInput.length !== 6}>
                     Load
                   </button>
+                </div>
+                <div className="voice-row">
+                  <label htmlFor="voice">Voice</label>
+                  <select
+                    id="voice"
+                    className="voice-select"
+                    defaultValue={currentVoice()?.voiceURI}
+                    onChange={(e) => {
+                      chooseVoice(e.target.value);
+                      speak("This is how I will name each key. Start. Stop. Plus 30 seconds.");
+                    }}
+                  >
+                    {listVoices().map((v) => (
+                      <option key={v.voiceURI} value={v.voiceURI}>
+                        {v.name}
+                        {v.localService ? "" : " (needs internet)"}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <label className="toggle">
                   <input type="checkbox" checked={srMode} onChange={(e) => setSrMode(e.target.checked)} />

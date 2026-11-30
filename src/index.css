@@ -336,3 +336,7 @@ summary::-webkit-details-marker { display: none; }
 .file-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 22px; border: 1px solid #c9ccd3; border-radius: 12px; font-weight: 600; cursor: pointer; background: #fff; color: #0b0d12; }
 .file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 .file-btn:focus-within { outline: 3px solid #0b0d12; outline-offset: 2px; }
+.voice-row { display: flex; flex-direction: column; gap: 6px; }
+.voice-row label { font-weight: 600; }
+.voice-select { appearance: none; min-height: 52px; padding: 0 44px 0 14px; border: 1px solid #c9ccd3; border-radius: 12px; background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%230b0d12' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; font: inherit; color: #0b0d12; }
+.voice-select:focus-visible { outline: 3px solid #0b0d12; outline-offset: 2px; }
