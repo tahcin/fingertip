@@ -12,6 +12,7 @@
 import { getGenerativeModel, InferenceMode, Schema, type GenerativeModel, type LanguageModelCreateOptions } from "firebase/ai";
 import { ai, getCloudModelName } from "./firebase";
 import type { Button } from "./hittest";
+import { matchKey } from "./intent";
 
 export type Source = "on_device" | "in_cloud";
 
@@ -121,11 +122,19 @@ export async function prepareOnDevice(onProgress?: (p: number) => void) {
   await mapper().initializeDeviceModel(onProgress);
 }
 
+let warmed = false;
+
 export async function onDeviceState(): Promise<string> {
   const LM = (self as unknown as { LanguageModel?: { availability: (o: object) => Promise<string> } }).LanguageModel;
   if (!LM) return "unavailable";
   try {
-    return await LM.availability(IMAGE_AND_TEXT);
+    const a = await LM.availability(IMAGE_AND_TEXT);
+    // Load Nano into memory in the background so the first real request does not pay for it.
+    if (a === "available" && !warmed) {
+      warmed = true;
+      setTimeout(() => warmUpOnDevice().catch(() => undefined), 1500);
+    }
+    return a;
   } catch {
     return "unavailable";
   }
@@ -174,17 +183,37 @@ export async function mapPanel(jpegBase64: string, knownLabels?: string[]): Prom
   };
 }
 
-export async function planTask(goal: string, map: PanelMap): Promise<{ steps: Button[]; say: string; source: Source }> {
+export async function planTask(goal: string, map: PanelMap, cloud = false): Promise<{ steps: Button[]; say: string; source: Source }> {
   const labels = map.buttons.map((b) => b.label);
   const schema = {
     type: "object",
     properties: {
-      steps: { type: "array", items: { type: "string", enum: labels }, maxItems: 12 },
+      steps: { type: "array", items: { type: "string" }, maxItems: 12 },
       say: { type: "string" },
     },
     required: ["steps", "say"],
   };
-  const m = local("plan", TEXT_ONLY, schema);
+  const m = cloud
+    ? getGenerativeModel(ai, {
+        mode: InferenceMode.ONLY_IN_CLOUD,
+        inCloudParams: {
+          model: getCloudModelName(),
+          generationConfig: {
+            responseMimeType: "application/json",
+            temperature: 0,
+            responseSchema: Schema.object({
+              properties: { steps: Schema.array({ items: Schema.enumString({ enum: labels }) }), say: Schema.string() },
+            }),
+          },
+        },
+      })
+    : model("plan", () =>
+        getGenerativeModel(ai, {
+          mode: InferenceMode.PREFER_ON_DEVICE,
+          inCloudParams: { model: getCloudModelName(), generationConfig: { responseMimeType: "application/json", temperature: 0 } },
+          onDeviceParams: { createOptions: TEXT_ONLY, promptOptions: { responseConstraint: schema } },
+        }),
+      );
   const r = await m.generateContent(`A blind person is using a ${map.name}. Its keys are: ${labels.join("; ")}.
 They want to: "${goal}".
 How appliances usually work:
@@ -195,7 +224,7 @@ How appliances usually work:
 Return "steps": the keys to press, in order, using only the key names listed. Return "say": one short sentence telling them the plan, for example "Press Time cook, then 2, 0, 0, then Start." If it cannot be done with these keys, return no steps and explain why in "say".`);
   const out = parse<{ steps: string[]; say: string }>(r.response.text());
   const steps = (out.steps || [])
-    .map((l) => map.buttons.find((b) => b.label === l))
+    .map((l) => map.buttons.find((b) => b.label === l) ?? matchKey(l, map.buttons))
     .filter((b): b is Button => !!b);
   return { steps, say: out.say || "", source: (r.response.inferenceSource as Source) || "on_device" };
 }
@@ -223,4 +252,70 @@ export async function describePanel(map: PanelMap): Promise<{ text: string; sour
 Keys:
 ${rows}`);
   return { text: r.response.text().trim(), source: (r.response.inferenceSource as Source) || "on_device" };
+}
+
+export type Intent = "map" | "guide" | "find" | "read_display" | "describe" | "list" | "stop" | "help" | "repeat" | "unknown";
+
+/** Turns what the person said into an action. Runs on Gemini Nano when available; the words stay on the device. */
+export async function understand(
+  utterance: string,
+  labels: string[],
+  panelName = "appliance",
+): Promise<{ intent: Intent; key: string | null; goal: string; steps: string[]; say: string; source: Source; ms: number }> {
+  const t0 = performance.now();
+  const schema = {
+    type: "object",
+    properties: {
+      intent: { type: "string", enum: ["map", "guide", "find", "read_display", "describe", "list", "stop", "help", "repeat", "unknown"] },
+      key: { type: "string" },
+      goal: { type: "string" },
+      steps: { type: "array", items: { type: "string" }, maxItems: 12 },
+      say: { type: "string" },
+    },
+    required: ["intent", "key", "goal", "steps", "say"],
+  };
+  // Cached so the SDK keeps the Nano session (and the model in memory) between calls.
+  const m = model("understand", () =>
+    getGenerativeModel(ai, {
+      mode: InferenceMode.PREFER_ON_DEVICE,
+      inCloudParams: { model: getCloudModelName(), generationConfig: { responseMimeType: "application/json", temperature: 0 } },
+      onDeviceParams: { createOptions: TEXT_ONLY, promptOptions: { responseConstraint: schema } },
+    }),
+  );
+  const r = await m.generateContent(`A blind person is talking to Fingertip, an app that reads the buttons of a ${panelName} through the camera.
+${labels.length ? `The panel's keys are: ${labels.join("; ")}.` : "No panel has been mapped yet."}
+They said: "${utterance}"
+Pick one intent:
+- "map": read or scan the panel ("map this", "scan", "what's in front of me", "read the buttons again")
+- "find": guide the finger to one key ("where is start", "take me to defrost", "find the 5"); put the key in "key"
+- "guide": do a task that needs several keys ("reheat for two minutes", "defrost", "set it to 90 seconds"); put the task in "goal"
+- "read_display": read the screen ("what does the display say", "what's on the screen")
+- "describe": describe the layout ("what's on this panel", "describe it")
+- "list": list all the keys
+- "stop": stop or cancel guidance
+- "repeat": say that again
+- "help": what can I say
+- "unknown": anything else
+For "guide", also return "steps": the keys to press in order (only listed key names) and "say": one short sentence with the plan. Use preset keys (Popcorn, Defrost, Beverage) only for that food or function; to cook for a time, type the digits then Start; never use the Clock key for cooking.
+Return JSON with "intent", "key" (one of the listed keys, or "none"), "goal" (the task in their words, or ""), "steps" (empty unless guide) and "say".`);
+  const out = parse<{ intent: Intent; key: string; goal: string; steps: string[]; say: string }>(r.response.text());
+  return {
+    intent: out.intent || "unknown",
+    key: out.key && out.key !== "none" ? out.key : null,
+    goal: out.goal || utterance,
+    steps: out.steps || [],
+    say: out.say || "",
+    source: (r.response.inferenceSource as Source) || "on_device",
+    ms: Math.round(performance.now() - t0),
+  };
+}
+
+/** Loads Gemini Nano into memory early (a tiny prompt), so the first real request is quick. */
+export async function warmUpOnDevice(): Promise<number> {
+  const t0 = performance.now();
+  const m = model("understand-warm", () =>
+    getGenerativeModel(ai, { mode: InferenceMode.ONLY_ON_DEVICE, onDeviceParams: { createOptions: TEXT_ONLY } }),
+  );
+  await m.generateContent("Reply with OK.");
+  return Math.round(performance.now() - t0);
 }

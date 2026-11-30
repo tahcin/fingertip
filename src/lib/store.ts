@@ -104,7 +104,14 @@ export async function sharePanel(p: SavedPanel): Promise<string | null> {
 
 export async function loadShared(code: string): Promise<SavedPanel | null> {
   await user();
-  const s = await getDoc(doc(firestore(), "shares", code.trim()));
+  let s;
+  try {
+    s = await getDoc(doc(firestore(), "shares", code.trim()));
+  } catch (e) {
+    // Rules deny unknown or expired codes.
+    if ((e as { code?: string }).code === "permission-denied") return null;
+    throw e;
+  }
   if (!s.exists()) return null;
   const v = s.data();
   const p: SavedPanel = { id: `shared-${code}`, name: v.name, map: JSON.parse(v.map), ref: v.ref, savedAt: v.savedAt };
