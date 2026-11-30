@@ -62,6 +62,8 @@ export default function App() {
   const logId = useRef(0);
   const lastSaid = useRef("");
   const readingRef = useRef(false);
+  const reqRef = useRef(0);
+  const useSavedRef = useRef<(p: SavedPanel) => Promise<void>>(async () => undefined);
 
   const [phase, setPhase] = useState<Phase>("welcome");
   const [status, setStatus] = useState("");
@@ -160,7 +162,17 @@ export default function App() {
       const engine = engineRef.current;
       if (!engine || busyRef.current) return;
       resetTask();
-      say(reason ?? "Hold the camera still. Reading every button.");
+      // First look for a panel mapped before. Recognising it runs on the device, with no model and no internet.
+      if (!reason) {
+        const cur = grayFrom(engine.video);
+        let best: { p: SavedPanel; c: number } | null = null;
+        for (const p of listLocal().slice(0, 8)) {
+          const a = align(decodeGray(p.ref), cur);
+          if (!best || a.confidence > best.c) best = { p, c: a.confidence };
+        }
+        if (best && best.c >= 0.6) return useSavedRef.current(best.p);
+      }
+      say(reason ?? "Hold the camera still. Reading every key.");
       try {
         const m = await withProgress("map", () => mapPanel(engine.snapshot(1024)));
         if (!m.buttons.length) throw new Error("No buttons found");
@@ -199,8 +211,11 @@ export default function App() {
       if (!engine || !keys.length) return;
       setSteps(keys);
       setStepIndex(0);
+      setHover(null);
       engine.setTask(keys);
-      say(`${intro} Follow the beeping to ${keys[0].label}. Faster beeps mean closer.`);
+      const last = keys[keys.length - 1];
+      const more = /start/i.test(last.label) ? "" : " After that, the display may ask for more, like a weight or a size. Ask me what the display says.";
+      say(`${intro}${more} Follow the beeping to ${keys[0].label}. Faster beeps mean closer.`);
     },
     [say],
   );
@@ -216,7 +231,7 @@ export default function App() {
         const rp = rulePlan(g, m.buttons);
         if (rp) {
           addLog({ what: `Planned "${g}" from rules: ${rp.map((b) => b.label).join(", ")}`, source: "rules", ms: 0, sent: "Nothing" });
-          return guideTo(rp, `Press ${rp.map((b) => b.label).join(", then ")}.`);
+          return guideTo(rp, `Here is how: press ${rp.map((b) => b.label).join(", then ")}.`);
         }
       }
       say(cloudOnly ? "Checking with cloud Gemini." : "Planning on your device.");
@@ -253,7 +268,7 @@ export default function App() {
           say(plan.say && !plan.steps.length ? plan.say : "I am not sure how to do that safely on this panel. Try saying it another way.");
           return;
         }
-        guideTo(plan.steps, plan.say || `Press ${plan.steps.map((b) => b.label).join(", then ")}.`);
+        guideTo(plan.steps, `Here is how: press ${plan.steps.map((b) => b.label).join(", then ")}.`);
       } catch (e) {
         earcon("error");
         say("I could not plan that. Try saying it another way.");
@@ -314,6 +329,7 @@ export default function App() {
   const handleUtterance = useCallback(
     async (text: string) => {
       const t = text.toLowerCase().trim();
+      const reqId = ++reqRef.current;
       setHeard(text);
       if (!t) return;
       const m = mapRef.current;
@@ -325,7 +341,7 @@ export default function App() {
       const q = quickIntent(text, m.buttons);
       if (q) {
         addLog({ what: `Understood "${text}" as ${q.intent.replace("_", " ")}${q.key ? `: ${q.key.label}` : ""}`, source: "rules", ms: 0, sent: "Nothing" });
-        if (q.intent === "find" && q.key) return guideTo([q.key], "");
+        if (q.intent === "find" && q.key) return guideTo([q.key], q.goal ? `Press ${q.key.label}.` : "");
         if (q.intent === "guide") return runTask(q.goal || text);
         if (q.intent === "map") return doMapRef.current();
         if (q.intent === "read_display") return readRef.current();
@@ -341,7 +357,13 @@ export default function App() {
             m.name,
           ),
         );
-        addLog({ what: `Understood "${text}" as ${u.intent.replace("_", " ")}${u.key ? `: ${u.key}` : ""}`, source: u.source, ms: u.ms, sent: u.source === "in_cloud" ? "What you said and the key names" : "Nothing" });
+        if (reqId !== reqRef.current) return; // a newer request replaced this one
+        addLog({
+          what: `Understood "${text}" as ${u.intent.replace("_", " ")}${u.key ? `: ${u.key}` : ""}${u.handoff ? `. ${u.handoff}` : ""}`,
+          source: u.source,
+          ms: u.ms,
+          sent: u.source === "in_cloud" ? "What you said and the key names" : "Nothing",
+        });
         switch (u.intent) {
           case "map":
             return doMapRef.current();
@@ -354,7 +376,7 @@ export default function App() {
             // Nano planned in the same call. Code checks the plan; a failed check goes to the cloud.
             const proposed = u.steps.map((l) => m.buttons.find((b) => b.label === l) ?? matchKey(l, m.buttons)).filter((b): b is Button => !!b);
             const check = checkPlan(u.goal || text, proposed);
-            if (proposed.length && check.ok) return guideTo(proposed, u.say || `Press ${proposed.map((b) => b.label).join(", then ")}.`);
+            if (proposed.length && check.ok) return guideTo(proposed, `Here is how: press ${proposed.map((b) => b.label).join(", then ")}.`);
             addLog({ what: `Nano's plan (${proposed.map((b) => b.label).join(", ") || "none"}) failed the check${check.problems.length ? `: ${check.problems.join("; ")}` : ""}`, source: "rules", sent: "Nothing" });
             return runTask(u.goal || text, true);
           }
@@ -461,7 +483,7 @@ export default function App() {
     [cameraId, nano, say],
   );
 
-  const useSaved = useCallback(
+  const useSaved: (p: SavedPanel) => Promise<void> = useCallback(
     async (p: SavedPanel) => {
       const engine = engineRef.current;
       if (!engine) return;
@@ -480,6 +502,8 @@ export default function App() {
     },
     [addLog, say, resetTask],
   );
+
+  useSavedRef.current = useSaved;
 
   const doShare = useCallback(async () => {
     if (!currentSaved) return;
@@ -593,7 +617,7 @@ export default function App() {
               <span className="how-num">2</span>
               <div>
                 <h2>Explore on your device</h2>
-                <p>Finger tracking and speech run locally every frame, with no internet and no video leaving the phone.</p>
+                <p>Finger tracking and speech run locally every frame, with no internet and no video leaving your device.</p>
               </div>
             </li>
             <li>
@@ -659,7 +683,7 @@ export default function App() {
                   {map && <span className="tag">Done</span>}
                 </div>
                 <div className="row">
-                  <button className={map ? "" : "primary"} onClick={() => doMap()} disabled={!!busy}>
+                  <button className={map ? "" : "primary"} onClick={() => doMap(map ? "Hold the camera still. Reading every key again." : undefined)} disabled={!!busy}>
                     {busy === "map" ? "Reading" : map ? "Map again" : "Map the panel"}
                   </button>
                   {saved.length > 0 && (

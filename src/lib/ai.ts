@@ -2,8 +2,10 @@
 //
 // Which side runs each job, and why:
 //   mapPanel     PREFER_IN_CLOUD   Finding every key and its exact box is the hardest vision job, so the
-//                                  bigger cloud model does it once per appliance. With no network, Gemini Nano
-//                                  maps on-device instead, guided by the labels the cloud found last time.
+//                                  bigger cloud model does it once per appliance. The map is saved, and a saved
+//                                  panel is recognised on the device later with no model call at all. With no
+//                                  network and no saved map, the SDK falls back to Gemini Nano, whose boxes are
+//                                  only rough, and the app says so.
 //   planTask     PREFER_ON_DEVICE  "Reheat for two minutes" becomes a list of keys to press. Small and private.
 //   readDisplay  PREFER_ON_DEVICE  Reads the panel's display after each press. Runs many times, so local is
 //                                  faster, free and keeps the camera image of the user's home on the device.
@@ -106,7 +108,7 @@ function local(key: string, createOptions: LanguageModelCreateOptions = TEXT_ONL
     getGenerativeModel(ai, {
       mode: InferenceMode.PREFER_ON_DEVICE,
       inCloudParams: {
-        model: "gemini-3.5-flash-lite",
+        model: getCloudModelName(),
         generationConfig: responseConstraint ? { responseMimeType: "application/json" } : undefined,
       },
       onDeviceParams: {
@@ -261,7 +263,7 @@ export async function understand(
   utterance: string,
   labels: string[],
   panelName = "appliance",
-): Promise<{ intent: Intent; key: string | null; goal: string; steps: string[]; say: string; source: Source; ms: number }> {
+): Promise<{ intent: Intent; key: string | null; goal: string; steps: string[]; say: string; source: Source; ms: number; handoff: string }> {
   const t0 = performance.now();
   const schema = {
     type: "object",
@@ -282,7 +284,7 @@ export async function understand(
       onDeviceParams: { createOptions: TEXT_ONLY, promptOptions: { responseConstraint: schema } },
     }),
   );
-  const r = await m.generateContent(`A blind person is talking to Fingertip, an app that reads the buttons of a ${panelName} through the camera.
+  const prompt = `A blind person is talking to Fingertip, an app that reads the buttons of a ${panelName} through the camera.
 ${labels.length ? `The panel's keys are: ${labels.join("; ")}.` : "No panel has been mapped yet."}
 They said: "${utterance}"
 Pick one intent:
@@ -297,11 +299,31 @@ Pick one intent:
 - "help": what can I say
 - "unknown": anything else
 For "guide", also return "steps": the keys to press in order (only listed key names) and "say": one short sentence with the plan. Use preset keys (Popcorn, Defrost, Beverage) only for that food or function; to cook for a time, type the digits then Start; never use the Clock key for cooking.
-Return JSON with "intent", "key" (one of the listed keys, or "none"), "goal" (the task in their words, or ""), "steps" (empty unless guide) and "say".`);
+Return JSON with "intent", "key" (one of the listed keys, or "none"), "goal" (the task in their words, or ""), "steps" (empty unless guide) and "say".`;
+  // Nano first. If it has not answered in 8 seconds (a busy or slow device), cloud Gemini takes over.
+  const cloud = model("understand-cloud", () =>
+    getGenerativeModel(ai, {
+      mode: InferenceMode.ONLY_IN_CLOUD,
+      inCloudParams: { model: getCloudModelName(), generationConfig: { responseMimeType: "application/json", temperature: 0 } },
+    }),
+  );
+  let handoff = "";
+  const nanoCall = m.generateContent(prompt);
+  const r = await Promise.race([
+    nanoCall,
+    new Promise<Awaited<typeof nanoCall>>((resolve, reject) =>
+      setTimeout(() => {
+        if (!navigator.onLine) return nanoCall.then(resolve, reject);
+        handoff = "Gemini Nano took longer than 8 seconds, so cloud Gemini answered";
+        cloud.generateContent(prompt).then(resolve, () => nanoCall.then(resolve, reject));
+      }, 8000),
+    ),
+  ]);
   const out = parse<{ intent: Intent; key: string; goal: string; steps: string[]; say: string }>(r.response.text());
   return {
     intent: out.intent || "unknown",
-    key: out.key && out.key !== "none" ? out.key : null,
+    key: out.key && !/^none$/i.test(out.key.trim()) ? out.key : null,
+    handoff,
     goal: out.goal || utterance,
     steps: out.steps || [],
     say: out.say || "",

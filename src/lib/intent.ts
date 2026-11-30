@@ -49,5 +49,13 @@ export function quickIntent(text: string, buttons: Button[]): { intent: Intent; 
     if (key) return { intent: "find", key };
   }
   if (parseDuration(t) !== null) return { intent: "guide", goal: text };
+  // "make popcorn", "defrost", "beverage please": a request that names a programme key goes straight to it.
+  const words = norm(t).split(" ").filter((w) => w.length >= 4);
+  for (const b of buttons) {
+    if (/^(number\s*)?\d$/i.test(b.label.trim())) continue;
+    const lw = norm(b.label).split(" ").filter((w) => w.length >= 4 && !["start", "stop", "clear", "time", "power", "level"].includes(w));
+    if (lw.length && lw.some((w) => words.includes(w) || words.includes(w.replace(/s$/, "")) || words.includes(w + "s")))
+      return { intent: "find", key: b, goal: text };
+  }
   return null;
 }

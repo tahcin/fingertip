@@ -319,6 +319,14 @@ export class Engine {
       ctx.beginPath();
       ctx.roundRect(x0 * w, y0 * h, (x1 - x0) * w, (y1 - y0) * h, 8);
       ctx.fill();
+      // A dark outer line under a light inner line keeps every key outline visible on light and dark panels.
+      const inner = ctx.strokeStyle;
+      const lw = ctx.lineWidth;
+      ctx.strokeStyle = "rgba(11,13,18,0.75)";
+      ctx.lineWidth = lw + 3;
+      ctx.stroke();
+      ctx.strokeStyle = inner;
+      ctx.lineWidth = lw;
       ctx.stroke();
     }
     const d = this.map?.display;
