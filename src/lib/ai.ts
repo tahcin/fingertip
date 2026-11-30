@@ -236,7 +236,7 @@ export async function readDisplay(jpegBase64: string): Promise<{ text: string; s
   const m = local("display", IMAGE_AND_TEXT);
   const r = await m.generateContent([
     { type: "inlineData" as const, inlineData: { mimeType: "image/jpeg", data: jpegBase64 } },
-    "This is the display of an appliance. Say exactly what it shows, in a few words, for a blind person (for example \"2:00, two minutes\" or \"Power level 8\"). Seven-segment displays have faint unlit segments that look like 8s: read only the bright, lit digits. If it is blank, say \"The display is blank\". If you cannot read it with confidence, say \"I cannot read the display clearly\". Never guess.",
+    "This is the display of an appliance, cleaned up so only the lit marks remain, as black on white. Say exactly what it shows, in a few words, for a blind person (for example \"2:00, two minutes\" or \"Power level 8\"). Seven-segment displays have faint unlit segments that look like 8s: read only the bright, lit digits. If it is blank, say \"The display is blank\". If you cannot read it with confidence, say \"I cannot read the display clearly\". Never guess.",
   ]);
   return {
     text: r.response.text().trim(),

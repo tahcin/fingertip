@@ -160,6 +160,57 @@ export class Engine {
     return c.toDataURL("image/jpeg", 0.88).split(",")[1];
   }
 
+  /**
+   * The display crop, cleaned up for reading: seven-segment displays have faint unlit segments that look like 8s,
+   * so we keep only the strongest marks (Otsu threshold on brightness, with the minority side as the digits)
+   * and send black digits on white. This runs on the device before Gemini Nano sees the image.
+   */
+  snapshotDisplay(crop: [number, number, number, number]): string {
+    const v = this.video;
+    const [y0, x0, y1, x1] = crop;
+    const sw = (x1 - x0) * v.videoWidth, sh = (y1 - y0) * v.videoHeight;
+    const scale = Math.max(1, 200 / sh);
+    const c = document.createElement("canvas");
+    c.width = Math.round(sw * scale);
+    c.height = Math.round(sh * scale);
+    const ctx = c.getContext("2d", { willReadFrequently: true })!;
+    ctx.drawImage(v, x0 * v.videoWidth, y0 * v.videoHeight, sw, sh, 0, 0, c.width, c.height);
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    const d = img.data;
+    const lum = new Uint8Array(c.width * c.height);
+    const hist = new Array(256).fill(0);
+    for (let i = 0; i < lum.length; i++) {
+      // max channel, so coloured LED segments (red, green, blue) count as bright
+      lum[i] = Math.max(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+      hist[lum[i]]++;
+    }
+    // Otsu threshold
+    let sum = 0;
+    for (let t = 0; t < 256; t++) sum += t * hist[t];
+    let sumB = 0, wB = 0, best = 0, thr = 128;
+    for (let t = 0; t < 256; t++) {
+      wB += hist[t];
+      if (!wB) continue;
+      const wF = lum.length - wB;
+      if (!wF) break;
+      sumB += t * hist[t];
+      const mB = sumB / wB, mF = (sum - sumB) / wF;
+      const between = wB * wF * (mB - mF) ** 2;
+      if (between > best) { best = between; thr = t; }
+    }
+    // Lift the threshold a little so faint unlit segments fall on the background side.
+    const brightCount = lum.reduce((n, l) => n + (l > thr ? 1 : 0), 0);
+    const digitsAreBright = brightCount < lum.length / 2;
+    const cut = digitsAreBright ? thr + (255 - thr) * 0.25 : thr * 0.75;
+    for (let i = 0; i < lum.length; i++) {
+      const isDigit = digitsAreBright ? lum[i] > cut : lum[i] < cut;
+      const val = isDigit ? 0 : 255;
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = val;
+    }
+    ctx.putImageData(img, 0, 0);
+    return c.toDataURL("image/jpeg", 0.92).split(",")[1];
+  }
+
   setMap(map: PanelMap | null) {
     this.map = map;
     this.debouncer.reset();

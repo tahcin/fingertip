@@ -307,7 +307,7 @@ export default function App() {
       try {
         const [y0, x0, y1, x1] = m.display;
         const crop: [number, number, number, number] = [Math.max(0, y0 - 0.02), Math.max(0, x0 - 0.02), Math.min(1, y1 + 0.02), Math.min(1, x1 + 0.02)];
-        const r = await readDisplay(engine.snapshot(640, crop));
+        const r = await readDisplay(engine.snapshotDisplay(crop));
         addLog({ what: `Read the display: "${r.text}"`, source: r.source, ms: r.ms, sent: r.source === "in_cloud" ? "A crop of the display" : "Nothing" });
         say(`${prefix}${r.text}`, { interrupt: !prefix });
       } catch (e) {
