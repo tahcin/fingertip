@@ -77,6 +77,8 @@ function score(ref: Float32Array, cur: Float32Array, w: number, h: number, s: nu
 
 export interface Alignment {
   scale: number;
+  /** vertical scale when it differs from the horizontal one (panels saved on a different device) */
+  scaleY?: number;
   /** shift in normalised image units */
   tx: number;
   ty: number;
@@ -111,6 +113,76 @@ export function align(refGray: Uint8ClampedArray, curGray: Uint8ClampedArray, w 
 
 /** Moves a normalised [ymin, xmin, ymax, xmax] box by an alignment. */
 export function moveBox(b: [number, number, number, number], a: Alignment): [number, number, number, number] {
-  const f = (v: number, t: number) => Math.min(1, Math.max(0, (v - 0.5) * a.scale + 0.5 + t));
-  return [f(b[0], a.ty), f(b[1], a.tx), f(b[2], a.ty), f(b[3], a.tx)];
+  const f = (v: number, s: number, t: number) => Math.min(1, Math.max(0, (v - 0.5) * s + 0.5 + t));
+  const sy = a.scaleY ?? a.scale;
+  return [f(b[0], sy, a.ty), f(b[1], a.scale, a.tx), f(b[2], sy, a.ty), f(b[3], a.scale, a.tx)];
+}
+
+// Cross-device matching (ported from the Android app). A panel saved from a portrait phone camera and seen
+// again through a 16:9 webcam is stretched differently, so x and y scale are searched separately (0.4 to 2.0),
+// coarse at quarter resolution, then refined at half and full resolution.
+function score2(ref: Float32Array, cur: Float32Array, w: number, h: number, sx: number, sy: number, tx: number, ty: number) {
+  let sr = 0, sc = 0, srr = 0, scc = 0, src = 0, n = 0;
+  const cx = w / 2, cy = h / 2;
+  for (let y = 1; y < h - 1; y++) {
+    const Y = Math.round((y - cy) * sy + cy + ty);
+    if (Y < 1 || Y >= h - 1) continue;
+    for (let x = 1; x < w - 1; x++) {
+      const X = Math.round((x - cx) * sx + cx + tx);
+      if (X < 1 || X >= w - 1) continue;
+      const a = ref[y * w + x], b = cur[Y * w + X];
+      sr += a; sc += b; srr += a * a; scc += b * b; src += a * b; n++;
+    }
+  }
+  if (n < (w * h) / 4) return -1;
+  const cov = src / n - (sr / n) * (sc / n);
+  const va = srr / n - (sr / n) ** 2, vb = scc / n - (sc / n) ** 2;
+  return va > 0 && vb > 0 ? cov / Math.sqrt(va * vb) : -1;
+}
+
+function wideAlign(refGray: Uint8ClampedArray, curGray: Uint8ClampedArray, w: number, h: number): Alignment {
+  const e1 = edges(refGray, w, h), e2 = edges(curGray, w, h);
+  const hw = w >> 1, hh = h >> 1;
+  const h1 = downsample(e1, w, h), h2 = downsample(e2, w, h);
+  const qw = hw >> 1, qh = hh >> 1;
+  const q1 = downsample(h1, hw, hh), q2 = downsample(h2, hw, hh);
+  const scales: number[] = [];
+  for (let s = 0.4; s <= 2.05; s *= 1.12) scales.push(s);
+  let b = { sx: 1, sy: 1, tx: 0, ty: 0, c: -2 };
+  const rx = Math.round(qw * 0.6), ry = Math.round(qh * 0.6);
+  for (const sx of scales)
+    for (const sy of scales) {
+      if (sy / sx > 3 || sx / sy > 3) continue;
+      for (let ty = -ry; ty <= ry; ty += 2)
+        for (let tx = -rx; tx <= rx; tx += 2) {
+          const c = score2(q1, q2, qw, qh, sx, sy, tx, ty);
+          if (c > b.c) b = { sx, sy, tx, ty, c };
+        }
+    }
+  let sx0 = b.sx, sy0 = b.sy, tx0 = b.tx * 2, ty0 = b.ty * 2, bc = b.c;
+  for (let level = 0; level < 2; level++) {
+    const [lw, lh, r1, r2] = level === 0 ? [hw, hh, h1, h2] : [w, h, e1, e2];
+    const span = level === 0 ? 5 : 2;
+    let best = -2, n = { sx: sx0, sy: sy0, tx: tx0, ty: ty0 };
+    for (let dsx = -span; dsx <= span; dsx++)
+      for (let dsy = -span; dsy <= span; dsy++) {
+        const sx = sx0 * (1 + dsx * 0.02), sy = sy0 * (1 + dsy * 0.02);
+        for (let ty = ty0 - 3; ty <= ty0 + 3; ty++)
+          for (let tx = tx0 - 3; tx <= tx0 + 3; tx++) {
+            const c = score2(r1, r2, lw, lh, sx, sy, tx, ty);
+            if (c > best) { best = c; n = { sx, sy, tx, ty }; }
+          }
+      }
+    sx0 = n.sx; sy0 = n.sy;
+    if (level === 0) { tx0 = n.tx * 2; ty0 = n.ty * 2; } else { tx0 = n.tx; ty0 = n.ty; bc = best; }
+  }
+  return { scale: sx0, scaleY: sy0, tx: tx0 / w, ty: ty0 / h, confidence: Math.max(0, bc) };
+}
+
+/** Plain alignment first; if it is weak, the wider search for panels saved on another device. */
+export function alignAcrossDevices(refGray: Uint8ClampedArray, curGray: Uint8ClampedArray, w = REF_W, h = REF_H): Alignment {
+  const plain = align(refGray, curGray, w, h);
+  if (plain.confidence >= 0.6) return plain;
+  const wide = wideAlign(refGray, curGray, w, h);
+  return wide.confidence >= plain.confidence ? wide : plain;
 }

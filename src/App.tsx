@@ -4,7 +4,7 @@ import { mapPanel, planTask, readDisplay, describePanel, understand, onDeviceSta
 import { loadRemoteConfig, getCloudModelName } from "./lib/firebase";
 import { unlockAudio, speak, earcon, stopSpeaking } from "./lib/audio";
 import type { Button } from "./lib/hittest";
-import { grayFrom, encodeGray, decodeGray, align, moveBox } from "./lib/align";
+import { grayFrom, encodeGray, decodeGray, align, alignAcrossDevices, moveBox } from "./lib/align";
 import { listLocal, savePanel, syncFromCloud, sharePanel, loadShared, type SavedPanel } from "./lib/store";
 import { checkPlan, rulePlan, parseDuration } from "./lib/plan";
 import { quickIntent, matchKey } from "./lib/intent";
@@ -488,7 +488,7 @@ export default function App() {
       const engine = engineRef.current;
       if (!engine) return;
       const t0 = performance.now();
-      const a = align(decodeGray(p.ref), grayFrom(engine.video));
+      const a = alignAcrossDevices(decodeGray(p.ref), grayFrom(engine.video));
       const moved = { ...p.map, buttons: p.map.buttons.map((b) => ({ ...b, box: moveBox(b.box, a) })), display: p.map.display ? moveBox(p.map.display, a) : null };
       resetTask();
       engine.setMap(moved);
