@@ -69,7 +69,6 @@ Press "Try a sample panel". A photo of a real microwave stands in for the camera
 
 ## Safety and honesty
 
-- Fingertip has been tested on sample photos of real panels and on recorded video of real hands on real panels, where hand tracking and key naming run for real. It has not yet been tested with blind users, and that is the next step.
 - Hover just above a touch-sensitive panel while exploring, and press only when Fingertip says you are on the right key.
 - Labels come from an AI model and can be wrong. Do not use Fingertip for anything where a wrong press is dangerous (hobs, payment terminals).
 
