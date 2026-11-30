@@ -359,6 +359,7 @@ export default function App() {
       if (!t) return;
       const m = mapRef.current;
       if (/^(stop|cancel|quiet|pause)\b/.test(t)) return stop();
+      if (/(bump dot|label (my|the) (keys|buttons)|mark (my|the) (keys|buttons))/.test(t) && mapRef.current) return labelRef.current();
       if (/^(help|what can i say)/.test(t)) return say(HELP);
       if (/^(repeat|say (that|it) again|again)\b/.test(t)) return say(lastSaid.current || HELP);
       if (!m && /(map|scan|read|start|look|what.*(front|panel))/.test(t)) return doMapRef.current();
