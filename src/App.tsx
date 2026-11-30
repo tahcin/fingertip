@@ -106,6 +106,7 @@ export default function App() {
   const [cheer, setCheer] = useState(false);
   const [lost, setLost] = useState(false);
   const tipRef = useRef<HTMLSpanElement>(null);
+  const talkRef = useRef<HTMLButtonElement>(null);
   const cheerTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const celebrate = useCallback((ms = 2600) => {
     setCheer(true);
@@ -493,7 +494,8 @@ export default function App() {
           celebrate();
           setStepIndex(-1);
           setSteps([]);
-          setTimeout(() => readRef.current("All done. The display shows: "), 900);
+          if (mapRef.current?.display) setTimeout(() => readRef.current("All done. The display shows: "), 900);
+          else say("All done.");
         },
         onPressed: (_b, i) => {
           // After each key press in a task, Gemini Nano reads the display so the person knows the press landed.
@@ -615,6 +617,11 @@ export default function App() {
       say("Loading a shared panel needs an internet connection.");
     }
   }, [codeInput, say, useSaved]);
+
+  // Blind-first: when the stage opens, focus goes straight to Talk.
+  useEffect(() => {
+    if (phase === "ready") talkRef.current?.focus();
+  }, [phase]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -756,11 +763,11 @@ export default function App() {
                       You said: <strong>{heard}</strong>
                     </>
                   ) : (
-                    <>Press Talk or the space bar, then say "map this", "where is Start?" or "reheat for two minutes".</>
+                    <>Press Talk or the space bar to speak.</>
                   )}
                 </p>
               </div>
-              <button className={`talk-btn ${listening ? "on" : ""}`} onClick={talk} aria-pressed={listening}>
+              <button ref={talkRef} className={`talk-btn ${listening ? "on" : ""}`} onClick={talk} aria-pressed={listening}>
                 <span className="mic" aria-hidden="true" />
                 {listening ? "Listening" : "Talk"}
               </button>
@@ -801,7 +808,6 @@ export default function App() {
                   <span className="num">2</span>
                   <h2>Explore</h2>
                 </div>
-                <p className="flow-text">Hover a finger just above the panel without touching it. Each key is spoken as you reach it.</p>
                 <div className="row">
                   <button onClick={doDescribe} disabled={!map || !!busy}>
                     Describe the layout
@@ -869,7 +875,7 @@ export default function App() {
             <div className="ledger">
               <h2>What ran where</h2>
               <p className="fine">
-                Finger tracking, key lookup and speech run on this device every frame with no model call, and the camera feed stays here.
+                The camera feed stays on this device.
                 {mapOrigin === "cloud" && ` Cloud Gemini (${getCloudModelName()}) saw one photo of the panel.`}
                 {mapOrigin === "saved" && " This panel came from your saved panels, so nothing was sent."}
               </p>
@@ -991,8 +997,10 @@ export default function App() {
       </main>
       <footer className="foot">
         <span>Fingertip, built for #BuildHybridAI with Firebase AI Logic.</span>
-        <a href="https://github.com/tahcin/fingertip">Web app code</a>
-        <a href="https://github.com/tahcin/fingertip-android">Android app</a>
+        <nav aria-label="Project links" className="foot-nav">
+          <a href="https://github.com/tahcin/fingertip">Web app code</a>
+          <a href="https://github.com/tahcin/fingertip-android">Android app</a>
+        </nav>
       </footer>
       <div className="sr-only" aria-live="polite">
         {politeMsg}

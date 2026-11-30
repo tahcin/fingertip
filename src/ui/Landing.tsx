@@ -241,7 +241,7 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
     if (reduced() || !root.current) return;
     const ctx = gsap.context(() => {
       gsap.from(".hero-line", { yPercent: 110, duration: 1.1, ease: "power4.out", stagger: 0.09 });
-      gsap.from(".hero-problem, .hero-sub, .hero-actions, .hero-facts, .hero-fine", { y: 18, opacity: 0, duration: 0.8, ease: "power3.out", delay: 0.35, stagger: 0.08 });
+      gsap.from(".hero-problem, .hero-sub, .hero-actions, .hero-facts", { y: 18, opacity: 0, duration: 0.8, ease: "power3.out", delay: 0.35, stagger: 0.08 });
       gsap.from(".glass-wrap", { y: 40, opacity: 0, duration: 1.1, ease: "power3.out", delay: 0.2 });
       gsap.utils.toArray<HTMLElement>(".reveal").forEach((el) => {
         gsap.from(el, { y: 48, opacity: 0, duration: 0.9, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 92%", once: true } });
@@ -272,10 +272,6 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
       <section className="hero-x" aria-labelledby="hero-title">
         <div className="hero-x-inner">
           <div className="hero-x-copy">
-            <p className="hero-problem">
-              Microwaves, washing machines and lifts now have flat glass where the buttons used to be. If you are blind, there is nothing to feel, so you have
-              to ask someone to press it for you.
-            </p>
             <h1 id="hero-title">
               <span className="hero-mask">
                 <span className="hero-line">Hear the button</span>
@@ -284,25 +280,20 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
                 <span className="hero-line">under your finger.</span>
               </span>
             </h1>
-            <p className="hero-sub">
-              Point your phone's camera at the panel and hover a finger over it. Fingertip names each key out loud and guides you to the one you need.
-            </p>
+            <p className="hero-sub">Point your camera at a touch panel and Fingertip names the key under your finger, out loud.</p>
             <div className="hero-actions">{actions}</div>
-            <p className="hero-fine">No webcam? The sample uses a photo of a real microwave and your mouse plays the finger. Headphones help.</p>
-            <ul className="hero-facts" aria-label="The problem in numbers">
+            <p className="hero-problem">Microwaves, washing machines and lifts now have flat glass with nothing to feel, so blind people have to ask for help.</p>
+            <ul className="hero-facts">
               <li>
                 <strong>1 in 5</strong>
-                <span>blind and low-vision people cannot operate some newer appliances on their own.</span>
+                <span>blind or low-vision people cannot use some newer appliances alone.</span>
               </li>
               <li>
                 <strong>82%</strong>
-                <span>name flat or unlabelled buttons as a barrier.</span>
+                <span>name flat buttons as a barrier.</span>
               </li>
               <li className="hero-facts-src">
-                <a href="https://employmentservices.visionaustralia.org/community/news/2026-03-30/how-brands-measure-our-accessibility-check">
-                  Vision Australia Home Appliance Survey 2025
-                </a>
-                , 627 people in Australia and New Zealand
+                Source: <a href="https://employmentservices.visionaustralia.org/community/news/2026-03-30/how-brands-measure-our-accessibility-check">Vision Australia, 2025</a>
               </li>
             </ul>
           </div>
@@ -319,36 +310,26 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
       <section className="sec" id="how" aria-labelledby="how-title">
         <div className="sec-inner">
           <h2 id="how-title" className="sec-title reveal">
-            The cloud reads the panel once.
-            <br />
-            Your phone does the rest.
+            How it works
           </h2>
           <ol className="how-x">
             <li className="reveal">
               <MapArt />
-              <span className="how-x-num">1</span>
+              <span className="how-x-num" aria-hidden="true">1</span>
               <h3>Map once, in the cloud</h3>
-              <p>
-                Gemini reads one photo of the panel and learns every key and where it sits. The map is saved on your device, so the next visit needs no
-                internet.
-              </p>
+              <p>Gemini reads one photo and saves every key.</p>
             </li>
             <li className="reveal">
               <ExploreArt />
-              <span className="how-x-num">2</span>
+              <span className="how-x-num" aria-hidden="true">2</span>
               <h3>Explore on your device</h3>
-              <p>
-                Finger tracking and speech run locally on every frame. The key under your finger is named before you touch it, and the video never leaves the
-                phone.
-              </p>
+              <p>Hover a finger and hear each key. The video never leaves your phone.</p>
             </li>
             <li className="reveal">
               <TaskArt />
-              <span className="how-x-num">3</span>
+              <span className="how-x-num" aria-hidden="true">3</span>
               <h3>Do a task</h3>
-              <p>
-                Say "reheat for two minutes". Fingertip plans the presses on the device, code checks the plan, and a beep that speeds up leads you key by key.
-              </p>
+              <p>Say "reheat for two minutes" and follow the beeps.</p>
             </li>
           </ol>
         </div>
@@ -361,106 +342,52 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
           </h2>
           <div className="why-grid">
             <div className="why-story reveal">
-              <p>
-                A flat panel works like a touchscreen split into invisible regions. Without sight, the only ways in are to ask a sighted person to press it, or to
-                get one to stick bump dots and braille labels on it first, and then memorise the layout.
-              </p>
-              <p>That only covers your own kitchen. The microwave in a hotel room, a friend's washing machine or the coffee machine at work starts from zero.</p>
-              <figure className="quote">
-                <blockquote>
-                  <p>"It's frustrating because I've got to try and ask someone for help and I feel bad because I don't like relying on people."</p>
-                </blockquote>
-                <figcaption>
-                  Shae, whose new microwave is touch only, speaking to{" "}
-                  <a href="https://www.choice.com.au/home-and-living/kitchen/articles/modern-appliances-are-leaving-the-blind-behind">CHOICE, 2026</a>
-                </figcaption>
-              </figure>
+              <p>Bump dots help at home, but every hotel microwave or friend's washing machine starts from zero.</p>
+              <div className="law">
+                <h3>No law covers it</h3>
+                <p>The EU's accessibility act leaves household appliances out, and no US law covers them.</p>
+              </div>
             </div>
             <div className="why-side">
               <div className="stat reveal">
                 <span className="stat-num">61%</span>
-                <p>have modified appliances themselves to make them usable, with bump dots, braille labels or a memorised layout.</p>
-              </div>
-              <div className="stat reveal">
-                <span className="stat-num">52%</span>
-                <p>say newer appliances are less accessible than the ones they replaced. Only 19% say they got better.</p>
-              </div>
-              <div className="law reveal">
-                <h3>No law fixes it</h3>
-                <p>
-                  The European Accessibility Act left household appliances out of scope, and no US accessibility law covers them. Blind people have to work around
-                  every new panel themselves.
-                </p>
+                <p>have had to modify appliances themselves to use them.</p>
               </div>
             </div>
           </div>
-          <div className="why-src reveal">
-            <h3>Sources</h3>
-            <ul>
-              <li>
-                <a href="https://employmentservices.visionaustralia.org/community/news/2026-03-30/how-brands-measure-our-accessibility-check">
-                  Vision Australia Home Appliance Survey 2025
-                </a>
-                , 627 people in Australia and New Zealand
-              </li>
-              <li>
-                <a href="https://afb.org/appliance-accessibility-design-features-support-blind-low-vision-users">American Foundation for the Blind</a>, appliance
-                design guidance on flat touch panels
-              </li>
-              <li>
-                <a href="https://www.choice.com.au/home-and-living/kitchen/articles/modern-appliances-are-leaving-the-blind-behind">
-                  CHOICE, Modern appliances are leaving the blind behind
-                </a>
-              </li>
-              <li>
-                <a href="https://www.edf-feph.org/newsroom-news-our-analysis-european-accessibility-act/">European Disability Forum</a>, analysis of the
-                European Accessibility Act
-              </li>
-            </ul>
-          </div>
+          <p className="why-src reveal">
+            Sources: <a href="https://employmentservices.visionaustralia.org/community/news/2026-03-30/how-brands-measure-our-accessibility-check">Vision Australia Home Appliance Survey 2025</a>,{" "}
+            <a href="https://www.edf-feph.org/newsroom-news-our-analysis-european-accessibility-act/">European Disability Forum</a>.
+          </p>
         </div>
       </section>
 
       <section className="sec" aria-labelledby="where-title">
         <div className="sec-inner">
           <h2 id="where-title" className="sec-title reveal">
-            What runs where, and what leaves your phone.
+            What runs where
           </h2>
           <div className="lanes">
             <div className="lane lane-cloud">
               <span className="badge badge-in_cloud">Cloud Gemini</span>
-              <h3>Reads the panel</h3>
-              <ul>
-                <li>Maps every key from one photo, once per panel</li>
-                <li>Double-checks a plan that failed the on-device check</li>
-              </ul>
-              <p className="lane-sent">Sent: one photo of the panel, the key names</p>
+              <h3>Maps the panel from one photo</h3>
+              <p className="lane-sent">Sent: one photo, once</p>
             </div>
             <div className="lane-arrow" aria-hidden="true">
-              <span className="la la-out">one photo</span>
-              <span className="la la-back">the map</span>
+              <span className="la la-out">photo</span>
+              <span className="la la-back">map</span>
             </div>
             <div className="phone">
-              <p className="phone-name">Your phone. The camera feed never leaves it.</p>
+              <p className="phone-name">Your phone</p>
               <div className="phone-lanes">
                 <div className="lane lane-device">
                   <span className="badge badge-on_device">Gemini Nano, on device</span>
-                  <h3>Understands you</h3>
-                  <ul>
-                    <li>Turns what you say into a plan of key presses</li>
-                    <li>Reads the display after each press</li>
-                    <li>Describes the layout</li>
-                  </ul>
+                  <h3>Understands you and reads the display</h3>
                   <p className="lane-sent">Sent: nothing</p>
                 </div>
                 <div className="lane lane-rules">
                   <span className="badge badge-rules">Rules, on device</span>
-                  <h3>Keeps it safe and fast</h3>
-                  <ul>
-                    <li>Tracks your finger and names keys on every frame</li>
-                    <li>Builds timed cooking plans instantly</li>
-                    <li>Checks every plan before you press anything</li>
-                  </ul>
+                  <h3>Tracks your finger and checks every plan</h3>
                   <p className="lane-sent">Sent: nothing</p>
                 </div>
               </div>
@@ -475,8 +402,7 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
           <h2 id="end-title" className="end-title">
             Try it on a real microwave.
           </h2>
-          <p className="end-sub">Open the sample panel, say "map this", then move your mouse over the photo as if it were your finger.</p>
-          <div className="end-actions">
+                    <div className="end-actions">
             <button className="signal big" onClick={onSample} disabled={busy}>
               Try a sample panel
             </button>
@@ -484,10 +410,10 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
               Start with camera
             </button>
           </div>
-          <p className="end-links">
+          <nav className="end-links" aria-label="More">
             <a href="https://github.com/tahcin/fingertip-android">Get the Android app</a>
             <a href="https://github.com/tahcin/fingertip">Read the code</a>
-          </p>
+          </nav>
         </div>
       </section>
     </div>

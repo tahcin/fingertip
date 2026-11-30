@@ -668,3 +668,13 @@ button.ghost-dark:disabled { background: transparent; color: #8b919d; border-col
 @media (max-width: 520px) {
   .hero-facts { grid-template-columns: 1fr; }
 }
+
+/* ---------- Pass 3: less text, blind-first order ---------- */
+.hero-x-copy { display: flex; flex-direction: column; }
+.hero-x-copy .hero-problem { order: -1; }
+.hero-actions { margin-bottom: 0; }
+.foot-nav { display: flex; gap: 8px 20px; flex-wrap: wrap; }
+.why-story .law { margin-top: 28px; }
+.why-side .stat { padding-bottom: 0; }
+.lane h3 { font-size: 21px; line-height: 1.25; }
+.talk-btn:focus-visible { outline: 4px solid #fff; outline-offset: 4px; }
