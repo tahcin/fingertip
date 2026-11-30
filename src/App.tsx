@@ -11,6 +11,7 @@ import { quickIntent, matchKey } from "./lib/intent";
 import { createListener, type Listener } from "./lib/voice";
 import { Tip, type TipMood } from "./ui/Tip";
 import { Landing } from "./ui/Landing";
+import { LandingNav, AppNav } from "./ui/Nav";
 
 type Phase = "welcome" | "loading" | "ready";
 
@@ -35,6 +36,18 @@ interface LogEntry {
 
 /** The key name as shown on screen, matching what is spoken ("2", not "Number 2"). */
 const shown = (label: string) => label.replace(/^number\s+(\d+)$/i, "$1");
+/** A key used as a step: a combined "Start +30 Sec" key reads as "Start" when the plan uses it to start. */
+const stepName = (label: string) => (/^start\b/i.test(label) ? "Start" : shown(label));
+const sayKey = (label: string) => (/^start\b/i.test(label) ? "Start" : spoken(label));
+/** Sentence case for saved panel names, keeping acronyms like ATM. */
+const sentence = (n: string) =>
+  n
+    .split(" ")
+    .map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : /^[A-Z][a-z]+$/.test(w) ? w.toLowerCase() : w))
+    .join(" ");
+const coarse = typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+/** Ready-made maps shipped next to the bundled samples, so a sample works at once with no model call. */
+const readyMapUrl = (src: string) => (src.startsWith("/samples/") ? src.replace(/\.(jpg|mp4)$/, ".map.json") : null);
 
 function SourceBadge({ source }: { source: LogEntry["source"] }) {
   const label =
@@ -76,10 +89,14 @@ export default function App() {
   const [nano, setNano] = useState("checking");
   const [online, setOnline] = useState(navigator.onLine);
   const [map, setMap] = useState<PanelMap | null>(null);
-  const [mapOrigin, setMapOrigin] = useState<"cloud" | "nano" | "saved" | null>(null);
+  const [mapOrigin, setMapOrigin] = useState<"cloud" | "nano" | "saved" | "ready" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [hover, setHover] = useState<Button | null>(null);
   const [handSeen, setHandSeen] = useState(false);
+  const [handSteady, setHandSteady] = useState(false);
+  const [footageMode, setFootageMode] = useState(false);
+  const footageRef = useRef(false);
+  const floatRef = useRef<HTMLDivElement>(null);
   const [fps, setFps] = useState(0);
   const [steps, setSteps] = useState<Button[]>([]);
   const [stepIndex, setStepIndex] = useState(-1);
@@ -177,6 +194,40 @@ export default function App() {
     setStepIndex(-1);
   }, []);
 
+  const loadReadyRef = useRef<(src: string) => Promise<PanelMap | null>>(async () => null);
+  loadReadyRef.current = async (src: string) => {
+    const engine = engineRef.current;
+    const url = readyMapUrl(src);
+    if (!engine || !url) return null;
+    try {
+      const r = await fetch(url);
+      if (!r.ok) return null;
+      const j = (await r.json()) as { name: string; buttons: Button[]; display: PanelMap["display"]; frameTime?: number };
+      const m: PanelMap = { name: j.name, buttons: j.buttons, display: j.display, source: "in_cloud", ms: 0, createdAt: Date.now() };
+      const v = engine.video;
+      if (j.frameTime !== undefined && v.src) {
+        // The map was made from this frame of the clip, so pin it there, then let handheld tracking follow the keypad.
+        v.pause();
+        v.currentTime = j.frameTime;
+        await new Promise<void>((res) => {
+          v.onseeked = () => res();
+          setTimeout(res, 1500);
+        });
+      }
+      resetTask();
+      engine.setMap(m);
+      if (j.frameTime !== undefined && v.src) void v.play().catch(() => undefined);
+      setMap(m);
+      setMapOrigin("ready");
+      setCurrentSaved(null);
+      setShareCode(null);
+      addLog({ what: "Loaded the ready-made map for this sample", source: "device_only", ms: 0, sent: "Nothing" });
+      return m;
+    } catch {
+      return null;
+    }
+  };
+
   const doMap = useCallback(
     async (reason?: string) => {
       const engine = engineRef.current;
@@ -195,7 +246,8 @@ export default function App() {
         const panel: SavedPanel = { id: existing?.id ?? `p${Date.now()}`, name: m.name, map: m, ref: encodeGray(grayFrom(engine.video)), savedAt: Date.now() };
         setCurrentSaved(panel);
         setShareCode(null);
-        savePanel(panel).then(() => setSaved(listLocal()));
+        // Maps of the bundled samples are not the user's own panels, so they stay out of the saved list.
+        if (!engine.sampleMode && !footageRef.current) savePanel(panel).then(() => setSaved(listLocal()));
         addLog({
           what: `Mapped ${m.buttons.length} keys on the ${m.name.toLowerCase()}`,
           source: m.source,
@@ -232,7 +284,7 @@ export default function App() {
       engine.setTask(keys);
       const last = keys[keys.length - 1];
       const more = /start/i.test(last.label) || intro.startsWith("Let's mark") ? "" : " After that, the display may ask for more, like a weight or a size. Ask me what the display says.";
-      say(`${intro}${more} Follow the beeping to ${spoken(keys[0].label)}. Faster beeps mean closer.`);
+      say(`${intro}${more} Follow the beeping to ${sayKey(keys[0].label)}. Faster beeps mean closer.`);
     },
     [say],
   );
@@ -248,7 +300,7 @@ export default function App() {
         const rp = rulePlan(g, m.buttons);
         if (rp) {
           addLog({ what: `Planned "${g}" from rules: ${rp.map((b) => b.label).join(", ")}`, source: "rules", ms: 0, sent: "Nothing" });
-          return guideTo(rp, `Here is how: press ${rp.map((b) => spoken(b.label)).join(", then ")}.`);
+          return guideTo(rp, `Here is how: press ${rp.map((b) => sayKey(b.label)).join(", then ")}.`);
         }
       }
       say(cloudOnly ? "Checking with cloud Gemini." : "Planning on your device.");
@@ -285,7 +337,7 @@ export default function App() {
           say(plan.say && !plan.steps.length ? plan.say : "I am not sure how to do that safely on this panel. Try saying it another way.");
           return;
         }
-        guideTo(plan.steps, `Here is how: press ${plan.steps.map((b) => spoken(b.label)).join(", then ")}.`);
+        guideTo(plan.steps, `Here is how: press ${plan.steps.map((b) => sayKey(b.label)).join(", then ")}.`);
       } catch (e) {
         earcon("error");
         say("I could not plan that. Try saying it another way.");
@@ -359,7 +411,7 @@ export default function App() {
     addLog({ what: `Bump-dot mode: ${keys.map((k) => k.label).join(", ")}`, source: "rules", sent: "Nothing" });
     guideTo(
       keys,
-      `Let's mark the keys you will use most: ${keys.map((k) => spoken(k.label)).join(", ")}. The 5 key is the centre of the number pad, so a dot there lets you find every number by touch.`,
+      `Let's mark the keys you will use most: ${keys.map((k) => sayKey(k.label)).join(", ")}. The 5 key is the centre of the number pad, so a dot there lets you find every number by touch.`,
     );
   }, [say, addLog, guideTo]);
   const labelRef = useRef(labelKeys);
@@ -382,7 +434,7 @@ export default function App() {
       const q = quickIntent(text, m.buttons);
       if (q) {
         addLog({ what: `Understood "${text}" as ${q.intent.replace("_", " ")}${q.key ? `: ${q.key.label}` : ""}`, source: "rules", ms: 0, sent: "Nothing" });
-        if (q.intent === "find" && q.key) return guideTo([q.key], q.goal ? `Press ${spoken(q.key.label)}.` : "");
+        if (q.intent === "find" && q.key) return guideTo([q.key], q.goal ? `Press ${sayKey(q.key.label)}.` : "");
         if (q.intent === "guide") return runTask(q.goal || text);
         if (q.intent === "map") return doMapRef.current();
         if (q.intent === "read_display") return readRef.current();
@@ -418,7 +470,7 @@ export default function App() {
             // Nano planned in the same call. Code checks the plan; a failed check goes to the cloud.
             const proposed = u.steps.map((l) => m.buttons.find((b) => b.label === l) ?? matchKey(l, m.buttons)).filter((b): b is Button => !!b);
             const check = checkPlan(u.goal || text, proposed);
-            if (proposed.length && check.ok) return guideTo(proposed, `Here is how: press ${proposed.map((b) => spoken(b.label)).join(", then ")}.`);
+            if (proposed.length && check.ok) return guideTo(proposed, `Here is how: press ${proposed.map((b) => sayKey(b.label)).join(", then ")}.`);
             addLog({ what: `Nano's plan (${proposed.map((b) => b.label).join(", ") || "none"}) failed the check${check.problems.length ? `: ${check.problems.join("; ")}` : ""}`, source: "rules", sent: "Nothing" });
             return runTask(u.goal || text, true);
           }
@@ -478,7 +530,18 @@ export default function App() {
       const engine = new Engine(videoRef.current!, canvasRef.current!);
       engineRef.current = engine;
       engine.events = {
-        onFinger: (r) => setHandSeen(!!r),
+        onFinger: (r) => {
+          setHandSeen(!!r);
+          const el = floatRef.current;
+          const v = engine.video;
+          if (!el || !r || !v.videoWidth) return;
+          const c = engine.overlay.getBoundingClientRect();
+          const scale = Math.min(c.width / v.videoWidth, c.height / v.videoHeight);
+          const dw = v.videoWidth * scale, dh = v.videoHeight * scale;
+          const x = (c.width - dw) / 2 + r.x * dw, y = (c.height - dh) / 2 + r.y * dh;
+          el.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+          el.dataset.side = x > c.width * 0.6 ? "left" : "right";
+        },
         onButton: (b) => setHover(b),
         onFps: (f) => setFps(Math.round(f)),
         onSpeak: (t) => {
@@ -514,6 +577,8 @@ export default function App() {
         },
       };
       try {
+        footageRef.current = !!footage;
+        setFootageMode(!!footage);
         if (footage) {
           await engine.startFootage(footage);
           setStatus("Loading hand tracking");
@@ -533,7 +598,14 @@ export default function App() {
         engine.start();
         setStatus("");
         setPhase("ready");
-        say(
+        const ready = await loadReadyRef.current(sample ?? footage ?? "");
+        if (ready)
+          say(
+            `${ready.name}, ${ready.buttons.length} keys, from a ready-made map, so nothing was sent. ${
+              footage ? "Watch the finger in the video, and I will name each key it reaches." : "Move your mouse over the photo as if it were your finger."
+            }`,
+          );
+        else say(
           footage
             ? "Recorded video loaded. Fingertip is tracking the hand in it. Say: map this."
             : sample
@@ -618,6 +690,12 @@ export default function App() {
     }
   }, [codeInput, say, useSaved]);
 
+  // Steady heading: only show "Between keys" once a hand has been seen (or gone) for 600 ms.
+  useEffect(() => {
+    const t = setTimeout(() => setHandSteady(handSeen), 600);
+    return () => clearTimeout(t);
+  }, [handSeen]);
+
   // Blind-first: when the stage opens, focus goes straight to Talk.
   useEffect(() => {
     if (phase === "ready") talkRef.current?.focus();
@@ -662,6 +740,13 @@ export default function App() {
               ? "happy"
               : "idle";
 
+  const recentSaved = [...saved].sort((a, b) => b.savedAt - a.savedAt).slice(0, 5);
+  const fiveKey = map?.buttons.find((b) => /^(number\s*)?5$/i.test(b.label)) ?? map?.buttons[0];
+  const taskIdeas =
+    map && map.buttons.some((b) => /reheat|defrost|popcorn/i.test(b.label))
+      ? ["Reheat for two minutes", ...(map.buttons.some((b) => /defrost/i.test(b.label)) ? ["Where is Defrost?"] : []), "Something quick for leftovers"]
+      : [`Where is ${fiveKey ? shown(fiveKey.label) : "Start"}?`, "Describe the layout", "Mark keys with bump dots"];
+
   const busyText: Record<string, string> = { map: "Reading every key", plan: "Planning", describe: "Describing", understand: "Thinking" };
 
   return (
@@ -669,20 +754,20 @@ export default function App() {
       <a className="skip" href="#content">
         Skip to main content
       </a>
-      <header className={`top ${phase === "ready" ? "" : "top-dark"}`}>
-        <div className="brand">
-          <span className="mark" aria-hidden="true">
-            <Tip mood="idle" size={34} />
-          </span>
-          <span>Fingertip</span>
-        </div>
-        <div className="chips" role="group" aria-label="Status">
-          <span className={`chip ${online ? "ok" : "warn"}`}>{online ? "Online" : "Offline"}</span>
-          <span className={`chip ${nano === "available" ? "ok" : ""}`}>{nanoLabel}</span>
-          {phase === "ready" && !sampleMode && <span className="chip">Hand tracking {fps} fps</span>}
-          {phase === "ready" && sampleMode && <span className="chip">Sample: your mouse is the finger</span>}
-        </div>
-      </header>
+      {phase === "ready" ? (
+        <AppNav
+          chips={
+            <div className="chips" role="group" aria-label="Status" tabIndex={0}>
+              <span className={`chip ${online ? "ok" : "warn"}`}>{online ? "Online" : "Offline"}</span>
+              <span className={`chip ${nano === "available" ? "ok" : ""}`}>{nanoLabel}</span>
+              {!sampleMode && <span className="chip">Hand tracking {fps} fps</span>}
+              {sampleMode && <span className="chip">Your mouse is the finger</span>}
+            </div>
+          }
+        />
+      ) : (
+        <LandingNav onTry={() => start(SAMPLES[0].src)} busy={phase === "loading"} />
+      )}
 
       <main id="content" tabIndex={-1} className={`main ${phase === "ready" ? "" : "main-idle"}`}>
         {phase !== "ready" && (
@@ -735,6 +820,9 @@ export default function App() {
           >
             <video ref={videoRef} playsInline muted aria-hidden="true" />
             <canvas ref={canvasRef} aria-hidden="true" />
+            <div ref={floatRef} className="float-key" aria-hidden="true" hidden={!hover}>
+              <span>{hover ? shown(hover.label) : ""}</span>
+            </div>
             <span className="vf" aria-hidden="true">
               <span />
               <span />
@@ -745,7 +833,7 @@ export default function App() {
           </div>
           <div className="now">
             <div className={`now-label ${hover ? "now-key" : ""}`} aria-hidden="true" key={hover ? hover.label : "none"}>
-              <span>{hover ? shown(hover.label) : handSeen ? (map ? "Between keys" : "Finger found") : map ? "Hover a finger over the panel" : "Say: map this"}</span>
+              <span>{hover ? shown(hover.label) : !map ? "Say: map this" : handSteady ? "Between keys" : footageMode ? "Watch the finger" : "Hover a finger over the panel"}</span>
             </div>
             {caption && (
               <p className="caption">
@@ -766,7 +854,7 @@ export default function App() {
                       You said: <strong>{heard}</strong>
                     </>
                   ) : (
-                    <>Press Talk or the space bar to speak.</>
+                    <>{coarse ? "Press Talk to speak." : "Press Talk or the space bar to speak."}</>
                   )}
                 </p>
               </div>
@@ -787,14 +875,14 @@ export default function App() {
                   <button className={map ? "" : "primary"} onClick={() => doMap(map ? "Hold the camera still. Reading every key again." : undefined)} disabled={!!busy}>
                     {busy === "map" ? "Reading" : map ? "Map again" : "Map the panel"}
                   </button>
-                  {saved.length > 0 && (
+                  {recentSaved.length > 0 && (
                     <details className="saved-list">
-                      <summary>Saved panels ({saved.length})</summary>
+                      <summary>Saved panels ({recentSaved.length})</summary>
                       <ul>
-                        {saved.map((p) => (
+                        {recentSaved.map((p) => (
                           <li key={p.id}>
                             <button onClick={() => useSaved(p)}>
-                              {p.name}
+                              {sentence(p.name)}
                               <span className="menu-sub">
                                 {p.map.buttons.length} keys, {new Date(p.savedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                               </span>
@@ -839,7 +927,7 @@ export default function App() {
                     aria-label="What do you want to do?"
                     value={goal}
                     onChange={(e) => setGoal(e.target.value)}
-                    placeholder="Reheat for two minutes"
+                    placeholder={taskIdeas[0]}
                     disabled={!map}
                   />
                   <button type="submit" className="primary" disabled={!map || !goal.trim() || !!busy}>
@@ -847,8 +935,8 @@ export default function App() {
                   </button>
                 </form>
                 {map && !steps.length && (
-                  <div className="chips-row" aria-label="Examples">
-                    {["Reheat for two minutes", "Where is Defrost?", "Something quick for leftovers"].map((ex) => (
+                  <div className="chips-row" role="group" aria-label="Examples">
+                    {taskIdeas.map((ex) => (
                       <button key={ex} className="chip-btn" onClick={() => handleUtterance(ex)} disabled={!!busy}>
                         {ex}
                       </button>
@@ -860,7 +948,7 @@ export default function App() {
                     <ol>
                       {steps.map((s, i) => (
                         <li key={i} className={i < stepIndex ? "done" : i === stepIndex ? "current" : ""}>
-                          <span className="step-label">{shown(s.label)}</span>
+                          <span className="step-label">{stepName(s.label)}</span>
                           {i < stepIndex && <span className="tag">Pressed</span>}
                           {i === stepIndex && <span className="tag tag-now">Now</span>}
                         </li>
@@ -881,6 +969,7 @@ export default function App() {
                 The camera feed stays on this device.
                 {mapOrigin === "cloud" && ` Cloud Gemini (${getCloudModelName()}) saw one photo of the panel.`}
                 {mapOrigin === "saved" && " This panel came from your saved panels, so nothing was sent."}
+                {mapOrigin === "ready" && " This sample came with a ready-made map, so nothing was sent."}
               </p>
               <ul>
                 {log.map((e) => (
@@ -962,7 +1051,8 @@ export default function App() {
                           en.setMap(null);
                           setMap(null);
                           resetTask();
-                          say(`${p.name} loaded. Say: map this.`);
+                          const ready = await loadReadyRef.current(p.src);
+                          say(ready ? `${p.name}, ${ready.buttons.length} keys, from a ready-made map. Move your mouse over the photo.` : `${p.name} loaded. Say: map this.`);
                         }}
                       >
                         {p.name}

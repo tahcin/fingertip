@@ -269,7 +269,7 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
 
   return (
     <div className="landing" ref={root}>
-      <section className="hero-x" aria-labelledby="hero-title">
+      <section className="hero-x" id="top" aria-labelledby="hero-title">
         <div className="hero-x-inner">
           <div className="hero-x-copy">
             <h1 id="hero-title">
@@ -335,7 +335,7 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
         </div>
       </section>
 
-      <section className="sec sec-why" aria-labelledby="why-title">
+      <section className="sec sec-why" id="problem" aria-labelledby="why-title">
         <div className="sec-inner why">
           <h2 id="why-title" className="sec-title reveal">
             Nothing to feel, so you have to ask. Every time.
@@ -362,7 +362,7 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
         </div>
       </section>
 
-      <section className="sec" aria-labelledby="where-title">
+      <section className="sec" id="where" aria-labelledby="where-title">
         <div className="sec-inner">
           <h2 id="where-title" className="sec-title reveal">
             What runs where
@@ -396,18 +396,18 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
         </div>
       </section>
 
-      <section className="sec sec-end" aria-labelledby="end-title">
+      <section className="sec sec-end" id="apps" aria-labelledby="end-title">
         <div className="sec-inner end reveal" onPointerEnter={() => setEndMood("celebrate")} onPointerLeave={() => setEndMood("wave")}>
           <Tip mood={endMood} size={132} className="end-tip" />
           <h2 id="end-title" className="end-title">
             Try it on a real microwave.
           </h2>
                     <div className="end-actions">
-            <button className="signal big" onClick={onSample} disabled={busy}>
-              Try a sample panel
-            </button>
-            <button className="ghost-dark big" onClick={onCamera} disabled={busy}>
+            <button className="signal big" onClick={onCamera} disabled={busy}>
               Start with camera
+            </button>
+            <button className="ghost-dark big" onClick={onSample} disabled={busy}>
+              Try a sample panel
             </button>
           </div>
           <nav className="end-links" aria-label="More">
