@@ -1,7 +1,7 @@
 // The real-time part of Fingertip. Runs entirely on the device: camera frames, fingertip tracking,
 // hit testing against the panel map, speech and sound. No model is called inside this loop.
 import { createFingerTracker, type FingerTracker, type FingerReading } from "./lib/hand";
-import { buttonAt, directionTo, spokenDirection, Debouncer, type Button } from "./lib/hittest";
+import { buttonAt, directionTo, spokenDirection, Debouncer, spoken, type Button } from "./lib/hittest";
 import { speak, earcon, startGuide, updateGuide, stopGuide } from "./lib/audio";
 import type { PanelMap } from "./lib/ai";
 
@@ -14,6 +14,8 @@ export interface EngineEvents {
   onPressed?: (button: Button, index: number) => void;
   onPanelMoved?: () => void;
   onFps?: (fps: number, detectMs: number) => void;
+  /** Guidance messages, so the app can caption them. */
+  onSpeak?: (text: string) => void;
 }
 
 const MOTION_W = 48;
@@ -174,7 +176,7 @@ export class Engine {
       this.events.onTaskDone?.();
     } else {
       this.events.onStepReached?.(this.stepIndex);
-      speak(`Next: ${this.steps[this.stepIndex].label}.`, { interrupt: false });
+      this.say(`Next: ${spoken(this.steps[this.stepIndex].label)}.`, false);
     }
   }
 
@@ -255,7 +257,7 @@ export class Engine {
         const isTarget = this.stepIndex >= 0 && this.steps[this.stepIndex]?.id === ev.button.id;
         if (!isTarget) {
           earcon("enter", (ev.button.box[1] + ev.button.box[3]) - 1);
-          if (ev.shouldSpeak) speak(ev.button.label);
+          if (ev.shouldSpeak) speak(spoken(ev.button.label));
         }
       } else {
         this.events.onButton?.(null);
@@ -282,7 +284,7 @@ export class Engine {
       if (!this.dwelled && now - this.dwellSince > 350) {
         this.dwelled = true;
         earcon("success");
-        speak(`On ${target.label}. Press it now.`);
+        this.say(`On ${spoken(target.label)}. Press it now.`, true);
         this.events.onStepReached?.(this.stepIndex);
       }
     } else {
@@ -294,7 +296,7 @@ export class Engine {
       this.dwellSince = 0;
       if (!this.dwelled && now - this.lastHintAt > 2600) {
         this.lastHintAt = now;
-        speak(`${target.label}: move ${spokenDirection(dir.dx, dir.dy)}.`, { interrupt: false });
+        this.say(`${spoken(target.label)}: move ${spokenDirection(dir.dx, dir.dy)}.`, false);
       }
     }
   }
@@ -346,6 +348,11 @@ export class Engine {
       ctx.fill();
       ctx.stroke();
     }
+  }
+
+  private say(text: string, interrupt: boolean) {
+    speak(text, { interrupt });
+    this.events.onSpeak?.(text);
   }
 
   get finger() {

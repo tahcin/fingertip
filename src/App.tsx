@@ -3,7 +3,7 @@ import { Engine } from "./engine";
 import { mapPanel, planTask, readDisplay, describePanel, understand, onDeviceState, prepareOnDevice, type PanelMap, type Source } from "./lib/ai";
 import { loadRemoteConfig, getCloudModelName } from "./lib/firebase";
 import { unlockAudio, speak, earcon, stopSpeaking } from "./lib/audio";
-import type { Button } from "./lib/hittest";
+import { spoken, type Button } from "./lib/hittest";
 import { grayFrom, encodeGray, decodeGray, align, alignAcrossDevices, moveBox } from "./lib/align";
 import { listLocal, savePanel, syncFromCloud, sharePanel, loadShared, type SavedPanel } from "./lib/store";
 import { checkPlan, rulePlan, parseDuration } from "./lib/plan";
@@ -70,6 +70,7 @@ export default function App() {
   const [nano, setNano] = useState("checking");
   const [online, setOnline] = useState(navigator.onLine);
   const [map, setMap] = useState<PanelMap | null>(null);
+  const [mapOrigin, setMapOrigin] = useState<"cloud" | "nano" | "saved" | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [hover, setHover] = useState<Button | null>(null);
   const [handSeen, setHandSeen] = useState(false);
@@ -178,6 +179,7 @@ export default function App() {
         if (!m.buttons.length) throw new Error("No buttons found");
         engine.setMap(m);
         setMap(m);
+        setMapOrigin(m.source === "in_cloud" ? "cloud" : "nano");
         const existing = listLocal().find((p) => p.name === m.name && Date.now() - p.savedAt < 6 * 3600 * 1000);
         const panel: SavedPanel = { id: existing?.id ?? `p${Date.now()}`, name: m.name, map: m, ref: encodeGray(grayFrom(engine.video)), savedAt: Date.now() };
         setCurrentSaved(panel);
@@ -190,7 +192,10 @@ export default function App() {
           sent: m.source === "in_cloud" ? "One photo of the panel" : "Nothing",
         });
         earcon("mapped");
-        const advice = framingAdvice(m);
+        const advice =
+          m.source === "on_device"
+            ? "You are offline, so Gemini Nano made this map on your device and key positions may be rough. Connect to the internet and map again for an exact map."
+            : framingAdvice(m);
         say(
           `${m.name}, ${m.buttons.length} keys. ${advice ?? "Hover a finger just above the panel, and I will name each key. Say what you want to do, or ask where a key is."}`,
         );
@@ -215,7 +220,7 @@ export default function App() {
       engine.setTask(keys);
       const last = keys[keys.length - 1];
       const more = /start/i.test(last.label) ? "" : " After that, the display may ask for more, like a weight or a size. Ask me what the display says.";
-      say(`${intro}${more} Follow the beeping to ${keys[0].label}. Faster beeps mean closer.`);
+      say(`${intro}${more} Follow the beeping to ${spoken(keys[0].label)}. Faster beeps mean closer.`);
     },
     [say],
   );
@@ -231,7 +236,7 @@ export default function App() {
         const rp = rulePlan(g, m.buttons);
         if (rp) {
           addLog({ what: `Planned "${g}" from rules: ${rp.map((b) => b.label).join(", ")}`, source: "rules", ms: 0, sent: "Nothing" });
-          return guideTo(rp, `Here is how: press ${rp.map((b) => b.label).join(", then ")}.`);
+          return guideTo(rp, `Here is how: press ${rp.map((b) => spoken(b.label)).join(", then ")}.`);
         }
       }
       say(cloudOnly ? "Checking with cloud Gemini." : "Planning on your device.");
@@ -268,7 +273,7 @@ export default function App() {
           say(plan.say && !plan.steps.length ? plan.say : "I am not sure how to do that safely on this panel. Try saying it another way.");
           return;
         }
-        guideTo(plan.steps, `Here is how: press ${plan.steps.map((b) => b.label).join(", then ")}.`);
+        guideTo(plan.steps, `Here is how: press ${plan.steps.map((b) => spoken(b.label)).join(", then ")}.`);
       } catch (e) {
         earcon("error");
         say("I could not plan that. Try saying it another way.");
@@ -341,7 +346,7 @@ export default function App() {
       const q = quickIntent(text, m.buttons);
       if (q) {
         addLog({ what: `Understood "${text}" as ${q.intent.replace("_", " ")}${q.key ? `: ${q.key.label}` : ""}`, source: "rules", ms: 0, sent: "Nothing" });
-        if (q.intent === "find" && q.key) return guideTo([q.key], q.goal ? `Press ${q.key.label}.` : "");
+        if (q.intent === "find" && q.key) return guideTo([q.key], q.goal ? `Press ${spoken(q.key.label)}.` : "");
         if (q.intent === "guide") return runTask(q.goal || text);
         if (q.intent === "map") return doMapRef.current();
         if (q.intent === "read_display") return readRef.current();
@@ -376,7 +381,7 @@ export default function App() {
             // Nano planned in the same call. Code checks the plan; a failed check goes to the cloud.
             const proposed = u.steps.map((l) => m.buttons.find((b) => b.label === l) ?? matchKey(l, m.buttons)).filter((b): b is Button => !!b);
             const check = checkPlan(u.goal || text, proposed);
-            if (proposed.length && check.ok) return guideTo(proposed, `Here is how: press ${proposed.map((b) => b.label).join(", then ")}.`);
+            if (proposed.length && check.ok) return guideTo(proposed, `Here is how: press ${proposed.map((b) => spoken(b.label)).join(", then ")}.`);
             addLog({ what: `Nano's plan (${proposed.map((b) => b.label).join(", ") || "none"}) failed the check${check.problems.length ? `: ${check.problems.join("; ")}` : ""}`, source: "rules", sent: "Nothing" });
             return runTask(u.goal || text, true);
           }
@@ -437,6 +442,10 @@ export default function App() {
         onFinger: (r) => setHandSeen(!!r),
         onButton: (b) => setHover(b),
         onFps: (f) => setFps(Math.round(f)),
+        onSpeak: (t) => {
+          setCaption(t);
+          setPoliteMsg(t);
+        },
         onStepReached: (i) => setStepIndex(i),
         onTaskDone: () => {
           setStepIndex(-1);
@@ -493,6 +502,7 @@ export default function App() {
       resetTask();
       engine.setMap(moved);
       setMap(moved);
+      setMapOrigin("saved");
       setCurrentSaved(p);
       setShareCode(null);
       const pct = Math.round(a.confidence * 100);
@@ -695,7 +705,7 @@ export default function App() {
                             <button onClick={() => useSaved(p)}>
                               {p.name}
                               <span className="menu-sub">
-                                {p.map.buttons.length} keys, {new Date(p.savedAt).toLocaleDateString()}
+                                {p.map.buttons.length} keys, {new Date(p.savedAt).toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}
                               </span>
                             </button>
                           </li>
@@ -743,6 +753,15 @@ export default function App() {
                     {busy === "plan" ? "Planning" : "Guide me"}
                   </button>
                 </form>
+                {map && !steps.length && (
+                  <div className="chips-row" aria-label="Examples">
+                    {["Reheat for two minutes", "Where is Defrost?", "Something quick for leftovers"].map((ex) => (
+                      <button key={ex} className="chip-btn" onClick={() => handleUtterance(ex)} disabled={!!busy}>
+                        {ex}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 {steps.length > 0 && (
                   <div className="steps">
                     <ol>
@@ -767,7 +786,8 @@ export default function App() {
               <h2>What ran where</h2>
               <p className="fine">
                 Finger tracking, key lookup and speech run on this device every frame with no model call, and the camera feed stays here.
-                {map?.source === "in_cloud" && ` Cloud Gemini (${getCloudModelName()}) saw one photo of the panel.`}
+                {mapOrigin === "cloud" && ` Cloud Gemini (${getCloudModelName()}) saw one photo of the panel.`}
+                {mapOrigin === "saved" && " This panel came from your saved panels, so nothing was sent."}
               </p>
               <ul>
                 {log.map((e) => (
@@ -866,6 +886,11 @@ export default function App() {
           </section>
         )}
       </main>
+      <footer className="foot">
+        <span>Fingertip, built for #BuildHybridAI with Firebase AI Logic.</span>
+        <a href="https://github.com/tahcin/fingertip">Web app code</a>
+        <a href="https://github.com/tahcin/fingertip-android">Android app</a>
+      </footer>
       <div className="sr-only" aria-live="polite">
         {politeMsg}
       </div>

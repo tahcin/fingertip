@@ -61,7 +61,8 @@ function writeLocal(list: SavedPanel[]) {
 }
 
 export async function savePanel(p: SavedPanel): Promise<void> {
-  const list = listLocal().filter((x) => x.id !== p.id);
+  // One entry per panel name: a newer map of the same panel replaces the older one.
+  const list = listLocal().filter((x) => x.id !== p.id && x.name.toLowerCase() !== p.name.toLowerCase());
   writeLocal([p, ...list]);
   try {
     const u = await user();

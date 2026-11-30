@@ -168,3 +168,11 @@ export class Debouncer {
     this.leftSinceSpoken = true
   }
 }
+
+/** How a key name is read aloud: "Number 2" becomes "2", "Start +30 Sec" becomes "Start, plus 30 seconds". */
+export function spoken(label: string): string {
+  return label
+    .replace(/^number\s+(\d)$/i, "$1")
+    .replace(/\s*\+\s*(\d+)\s*sec(onds?)?\.?/i, ", plus $1 seconds")
+    .replace(/\s*\+\s*(\d+)\s*min(utes?)?\.?/i, ", plus $1 minutes");
+}

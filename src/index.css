@@ -328,3 +328,8 @@ summary::-webkit-details-marker { display: none; }
 
 /* Sample photos are portrait, so let the stage grow tall instead of letterboxing them into a 16:9 box. */
 .frame.sample { aspect-ratio: auto; height: min(72vh, 760px); }
+
+.chips-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-btn { min-height: 44px; padding: 8px 14px; border-radius: 999px; font-size: 16px; font-weight: 500; }
+.foot { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: center; padding: 28px 16px 36px; color: #4a4f5c; font-size: 15px; border-top: 1px solid #e6e8ec; margin-top: 24px; }
+.foot a { color: #0b0d12; }

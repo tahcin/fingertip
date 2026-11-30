@@ -54,7 +54,8 @@ export function quickIntent(text: string, buttons: Button[]): { intent: Intent; 
   for (const b of buttons) {
     if (/^(number\s*)?\d$/i.test(b.label.trim())) continue;
     const lw = norm(b.label).split(" ").filter((w) => w.length >= 4 && !["start", "stop", "clear", "time", "power", "level"].includes(w));
-    if (lw.length && lw.some((w) => words.includes(w) || words.includes(w.replace(/s$/, "")) || words.includes(w + "s")))
+    // Every distinctive word of the key must be said ("frozen pizza", not just "frozen"), else Nano decides.
+    if (lw.length && lw.every((w) => words.includes(w) || words.includes(w.replace(/s$/, "")) || words.includes(w + "s")))
       return { intent: "find", key: b, goal: text };
   }
   return null;
