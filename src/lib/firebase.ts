@@ -4,15 +4,14 @@ import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "firebase/app-ch
 import { getAI, GoogleAIBackend } from "firebase/ai";
 import { getRemoteConfig, fetchAndActivate, getValue } from "firebase/remote-config";
 
-const env = import.meta.env;
 
 export const firebaseConfig = {
-  apiKey: env.VITE_FB_API_KEY,
-  authDomain: env.VITE_FB_AUTH_DOMAIN,
-  projectId: env.VITE_FB_PROJECT_ID,
-  storageBucket: env.VITE_FB_STORAGE_BUCKET,
-  messagingSenderId: env.VITE_FB_MESSAGING_SENDER_ID,
-  appId: env.VITE_FB_APP_ID,
+  apiKey: import.meta.env.VITE_FB_API_KEY,
+  authDomain: import.meta.env.VITE_FB_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_FB_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_FB_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_FB_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_FB_APP_ID,
 };
 
 export const app = initializeApp(firebaseConfig);
@@ -24,9 +23,9 @@ if (import.meta.env.DEV && import.meta.env.VITE_APPCHECK_DEBUG_TOKEN) {
     import.meta.env.VITE_APPCHECK_DEBUG_TOKEN;
 }
 
-if (env.VITE_RECAPTCHA_SITE_KEY) {
+if (import.meta.env.VITE_RECAPTCHA_SITE_KEY) {
   initializeAppCheck(app, {
-    provider: new ReCaptchaEnterpriseProvider(env.VITE_RECAPTCHA_SITE_KEY),
+    provider: new ReCaptchaEnterpriseProvider(import.meta.env.VITE_RECAPTCHA_SITE_KEY),
     isTokenAutoRefreshEnabled: true,
   });
 }
