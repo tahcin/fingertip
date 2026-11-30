@@ -3,6 +3,7 @@
 **Hear the button under your finger.** Fingertip makes flat touch panels (microwaves, washing machines, lift panels, printers) usable for blind and low-vision people. Point a camera at the panel once and cloud Gemini reads every key. After that, the button under your fingertip is spoken as you slide across the panel, in real time, on your own device, and it keeps working with no internet.
 
 Live: https://fingertip.tahcin.tech (no webcam? press "Try a sample panel" and use your mouse as the finger)
+Android app: https://github.com/tahcin/fingertip-android (same Firebase project; panels shared between web and phone with a six-digit code)
 
 Built for Google's #BuildHybridAI 2026 with Firebase AI Logic hybrid inference.
 
@@ -12,6 +13,10 @@ At least 2.2 billion people live with a vision impairment and 43 million are bli
 
 Researchers showed in 2016 that speaking the button under a finger works (VizLens, Guo et al., CMU), but it needed paid crowd workers to label every panel, which took minutes and money per panel. Fingertip replaces the crowd with one Gemini call and runs everything else on the device.
 
+## Voice first
+
+Press Talk (or the space bar) and speak: "map this", "where is Start?", "reheat for two minutes", "make popcorn", "what does the display say?", "describe the panel", "stop". Everything Fingertip says is also shown as a caption and sent to a polite screen-reader live region, and a "my screen reader speaks for me" setting hands announcements to the screen reader while the key under your finger is still spoken instantly. Common commands are understood by code with no model; anything else goes to Gemini Nano.
+
 ## How the hybrid split works
 
 Each job runs where it makes sense, and the app shows on screen which side ran it and what left the device.
@@ -20,10 +25,11 @@ Each job runs where it makes sense, and the app shows on screen which side ran i
 |---|---|---|---|
 | Map the panel (find every key and its box) | Cloud Gemini (`gemini-3.5-flash-lite`, set by Remote Config) | `PREFER_IN_CLOUD` | The hardest vision task, done once per appliance. One photo of the panel is the only thing that leaves the device. |
 | Speak the key under the fingertip, 30 to 60 times a second | On device, no model | none | MediaPipe hand tracking, a hit test against the saved map, local speech and sounds. Instant, private, offline. |
-| Plan a task ("reheat for two minutes" becomes 2, 0, 0, Start) | Gemini Nano on device, cloud if Nano is missing | `PREFER_ON_DEVICE` | Small, frequent and personal. Constrained to the panel's own key names with a JSON schema. |
+| Understand a spoken request and plan it ("make popcorn", "set it to defrost") | Gemini Nano on device; cloud if Nano is missing or takes more than 8 seconds | `PREFER_ON_DEVICE` | One call returns the intent, the key and the plan as JSON. What you say stays on the device. |
+| Check every plan before guiding | Code, on device | none | Rules catch unsafe plans (for example the Clock key, which sets the time of day, instead of cooking). A failed plan is re-planned by cloud Gemini (`ONLY_IN_CLOUD` with an enum schema of the panel's keys), and timed cooking is built by rules directly. |
 | Read the display after each press | Gemini Nano on device (image input) | `PREFER_ON_DEVICE` | Runs after every key press, so local is faster, free and keeps the camera image at home. |
 | Describe the layout | Gemini Nano on device | `PREFER_ON_DEVICE` | A spoken overview from the saved map. |
-| Recognise a saved panel again | On device, no model | none | Edge-image alignment against a 160x90 greyscale thumbnail, so a panel mapped once works offline forever. |
+| Recognise a saved panel again | On device, no model | none | Edge-image alignment against a 160x90 greyscale thumbnail. "Map" checks saved panels first, so a panel mapped once works offline. |
 
 Where it is in the code:
 
@@ -34,6 +40,14 @@ Where it is in the code:
 - `src/lib/store.ts`: Firestore sync (Anonymous Auth, offline cache) and family share codes.
 
 Other Firebase products: App Check, Remote Config, Authentication (anonymous), Cloud Firestore.
+
+## Measured on a MacBook Air M1 (8 GB) in Chrome
+
+- Mapping a microwave panel in the cloud: 4 to 9 seconds, 20 to 21 keys.
+- Hand tracking: about 12 ms per frame (MediaPipe on the GPU), 60 fps.
+- Recognising a saved panel on the device: about 0.2 seconds.
+- Gemini Nano, warm, one request: about 4 to 5 seconds; slower (10 to 20 seconds and more) when the machine is busy, which is why requests hand over to the cloud after 8 seconds.
+- We first saw 40 to 80 seconds per Nano request because each call created a new model object, so Chrome unloaded Nano between calls. Caching the model objects keeps the session alive.
 
 ## Run it locally
 
