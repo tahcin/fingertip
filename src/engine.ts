@@ -72,6 +72,23 @@ export class Engine {
   pointer: { x: number; y: number } | null = null;
   sampleMode = false;
 
+  /** Footage mode: a recorded video stands in for the camera. Hand tracking and everything else run on it for real. */
+  async startFootage(url: string) {
+    const old = this.video.srcObject as MediaStream | null;
+    old?.getTracks().forEach((t) => t.stop());
+    this.video.srcObject = null;
+    this.video.src = url;
+    this.video.loop = true;
+    this.video.muted = true;
+    await new Promise<void>((resolve) => {
+      if (this.video.readyState >= 2) return resolve();
+      this.video.onloadeddata = () => resolve();
+      setTimeout(resolve, 4000);
+    });
+    await Promise.race([this.video.play(), new Promise((r) => setTimeout(r, 1500))]);
+    this.sampleMode = false;
+  }
+
   async startSample(url: string) {
     const old = this.video.srcObject as MediaStream | null;
     old?.getTracks().forEach((t) => t.stop());

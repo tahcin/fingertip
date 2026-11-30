@@ -333,3 +333,6 @@ summary::-webkit-details-marker { display: none; }
 .chip-btn { min-height: 44px; padding: 8px 14px; border-radius: 999px; font-size: 16px; font-weight: 500; }
 .foot { display: flex; flex-wrap: wrap; gap: 8px 20px; justify-content: center; padding: 28px 16px 36px; color: #4a4f5c; font-size: 15px; border-top: 1px solid #e6e8ec; margin-top: 24px; }
 .foot a { color: #0b0d12; }
+.file-btn { position: relative; display: inline-flex; align-items: center; justify-content: center; min-height: 56px; padding: 0 22px; border: 1px solid #c9ccd3; border-radius: 12px; font-weight: 600; cursor: pointer; background: #fff; color: #0b0d12; }
+.file-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file-btn:focus-within { outline: 3px solid #0b0d12; outline-offset: 2px; }

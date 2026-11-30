@@ -145,6 +145,9 @@ export default function App() {
     };
   }, []);
 
+  // ?footage=<video url> runs Fingertip on a recorded clip instead of the camera (used for the demo video).
+  const footageParam = new URLSearchParams(location.search).get("footage");
+
   useEffect(() => {
     try {
       localStorage.setItem("fingertip.sr", srMode ? "1" : "0");
@@ -453,7 +456,7 @@ export default function App() {
   }, [listening, say, addLog, handleUtterance]);
 
   const start = useCallback(
-    async (sample?: string) => {
+    async (sample?: string, footage?: string) => {
       setPhase("loading");
       void unlockAudio().catch(() => undefined);
       const engine = new Engine(videoRef.current!, canvasRef.current!);
@@ -488,7 +491,11 @@ export default function App() {
         },
       };
       try {
-        if (sample) {
+        if (footage) {
+          await engine.startFootage(footage);
+          setStatus("Loading hand tracking");
+          await engine.loadTracker();
+        } else if (sample) {
           await engine.startSample(sample);
           setSampleMode(true);
         } else {
@@ -504,7 +511,9 @@ export default function App() {
         setStatus("");
         setPhase("ready");
         say(
-          sample
+          footage
+            ? "Recorded video loaded. Fingertip is tracking the hand in it. Say: map this."
+            : sample
             ? "Sample panel loaded. Press Talk and say: map this. Then move your mouse over the photo as if it were your finger."
             : "Fingertip is ready. Point the camera at the panel, press Talk, and say: map this.",
         );
@@ -641,6 +650,22 @@ export default function App() {
                 <button className="primary big" onClick={() => start()} disabled={phase === "loading"}>
                   {phase === "loading" ? status || "Starting" : "Start with camera"}
                 </button>
+                {footageParam && (
+                  <button className="big" onClick={() => start(undefined, footageParam)} disabled={phase === "loading"}>
+                    Run on recorded video
+                  </button>
+                )}
+                <label className="file-btn">
+                  <input
+                    type="file"
+                    accept="video/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) start(undefined, URL.createObjectURL(f));
+                    }}
+                  />
+                  Use a video file
+                </label>
                 <button className="big" onClick={() => start(SAMPLES[0].src)} disabled={phase === "loading"}>
                   Try a sample panel
                 </button>
