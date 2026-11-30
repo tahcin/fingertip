@@ -10,4 +10,4 @@ All from Wikimedia Commons, cropped and resized.
 | elevator-panel.jpg | https://commons.wikimedia.org/wiki/File:Elevator_panel_with_no_13_(cropped).jpg | CC BY 2.0, Yoshimasa Niwa |
 | washer-heran.jpg | https://commons.wikimedia.org/wiki/File:Heran_HWM-1311_control_panel_20190817.jpg | CC BY-SA 4.0, OnionBulb |
 
-| keypad-hand.mp4 (resized) | https://www.pexels.com/video/close-up-of-a-person-pressing-on-a-keypad-9453911/ | Pexels License, Cliff Mote |
+| hob-hand.mp4 (resized to 1280 px, audio removed) | https://www.pexels.com/video/a-person-setting-the-electric-stove-6748099/ | Pexels License, Vlada Karpovich |
