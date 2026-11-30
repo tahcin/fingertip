@@ -1,0 +1,7 @@
+{
+  "name": "fingertip",
+  "account_id": "4627bf18a59329110c2a7a42c5562620",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "not_found_handling": "single-page-application" },
+  "routes": [{ "pattern": "fingertip.tahcin.tech", "custom_domain": true }]
+}
