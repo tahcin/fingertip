@@ -63,12 +63,14 @@ const mapCloudSchema = Schema.object({
   optionalProperties: ["display_box_2d"],
 });
 
-export const MAP_PROMPT = `This photo shows the control panel of a household appliance, taken by a webcam for a blind person who will touch it.
-List every pressable key or touch area on the panel. For each one give:
-- "label": what the key does, in plain words a blind person would understand, using the printed text when there is any ("Start", "Stop / Cancel", "Plus 30 seconds", "Number 5", "Power level", "Defrost by weight"). Describe icon-only keys by their meaning ("Child lock", "Light").
-- "box_2d": a tight box around that key as [ymin, xmin, ymax, xmax], each from 0 to 1000 relative to the whole image.
-Also give "panel_name" (for example "Microwave control panel") and, if the panel has a screen or digital display, "display_box_2d" for it.
-Do not list decorations, logos or printed instructions that cannot be pressed.`;
+export const MAP_PROMPT = `This is a photo of an appliance control panel. A blind person will slide a finger over it and hear the name of the button under their fingertip, so accurate positions matter more than anything else.
+Step 1: give the box of the display (screen) as display_box_2d, if there is one.
+Step 2: find every pressable button or touch key, including keys printed on a flat membrane or glass panel, every key of a numeric keypad, and small round or icon-only buttons near the edges. Skip dials, knobs, indicator lights and decorative text.
+For each key give:
+- label: the name a user would know it by, in English (translate if needed). Use the printed text; for a digit say "Number 5"; for an icon or symbol say what it does, for example "Start", "Power", "Door open", "Temperature up".
+- box_2d: [ymin, xmin, ymax, xmax] normalised to 0-1000, covering the area a fingertip presses for that key. For a raised or round button, box the button itself, not the caption printed beside it. For a flat printed key, box the whole printed key shape including the text inside it.
+Look carefully at the exact position of each key in the photo; boxes must line up with the keys and must not overlap.
+Return one entry per physical key, in reading order (top to bottom, then left to right). Also give panel_name, a short description of the appliance.`;
 
 function hintPrompt(labels: string[]) {
   return `${MAP_PROMPT}
@@ -91,7 +93,7 @@ function mapper() {
       mode: InferenceMode.PREFER_IN_CLOUD,
       inCloudParams: {
         model: getCloudModelName(),
-        generationConfig: { responseMimeType: "application/json", responseSchema: mapCloudSchema, temperature: 0.2 },
+        generationConfig: { responseMimeType: "application/json", responseSchema: mapCloudSchema, temperature: 0 },
       },
       onDeviceParams: { createOptions: IMAGE_AND_TEXT, promptOptions: { responseConstraint: mapJsonSchema } },
     }),
@@ -137,8 +139,9 @@ function parse<T>(text: string): T {
 const clamp = (v: number) => Math.min(1, Math.max(0, v / 1000));
 function toBox(b: number[] | undefined): [number, number, number, number] | null {
   if (!b || b.length !== 4) return null;
-  const [y0, x0, y1, x1] = b.map(clamp);
-  if (y1 <= y0 || x1 <= x0) return null;
+  const [a, b2, c, d] = b.map(clamp);
+  const y0 = Math.min(a, c), y1 = Math.max(a, c), x0 = Math.min(b2, d), x1 = Math.max(b2, d);
+  if (y1 - y0 < 0.005 || x1 - x0 < 0.005) return null;
   return [y0, x0, y1, x1];
 }
 

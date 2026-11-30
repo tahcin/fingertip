@@ -4,6 +4,8 @@ import { mapPanel, planTask, readDisplay, describePanel, onDeviceState, prepareO
 import { loadRemoteConfig, getCloudModelName } from "./lib/firebase";
 import { unlockAudio, speak, earcon } from "./lib/audio";
 import type { Button } from "./lib/hittest";
+import { grayFrom, encodeGray, decodeGray, align, moveBox } from "./lib/align";
+import { listLocal, savePanel, syncFromCloud, sharePanel, loadShared, type SavedPanel } from "./lib/store";
 
 type Phase = "welcome" | "loading" | "ready";
 
@@ -64,6 +66,12 @@ export default function App() {
   const [listening, setListening] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [sampleMode, setSampleMode] = useState(false);
+  const [saved, setSaved] = useState<SavedPanel[]>(() => listLocal());
+  const [savedMenu, setSavedMenu] = useState(false);
+  const [currentSaved, setCurrentSaved] = useState<SavedPanel | null>(null);
+  const [shareCode, setShareCode] = useState<string | null>(null);
+  const [codeInput, setCodeInput] = useState("");
+  const readingRef = useRef(false);
 
   const say = useCallback((text: string, opts?: { interrupt?: boolean }) => {
     setAnnounce(text);
@@ -81,6 +89,7 @@ export default function App() {
     window.addEventListener("offline", down);
     onDeviceState().then(setNano);
     loadRemoteConfig();
+    syncFromCloud().then(setSaved);
     return () => {
       window.removeEventListener("online", up);
       window.removeEventListener("offline", down);
@@ -103,6 +112,10 @@ export default function App() {
         if (!m.buttons.length) throw new Error("No buttons found");
         engine.setMap(m);
         setMap(m);
+        const panel: SavedPanel = { id: `p${Date.now()}`, name: m.name, map: m, ref: encodeGray(grayFrom(engine.video)), savedAt: Date.now() };
+        setCurrentSaved(panel);
+        setShareCode(null);
+        savePanel(panel).then(() => setSaved(listLocal()));
         try {
           localStorage.setItem(SAVED_KEY, JSON.stringify(m));
         } catch {
@@ -145,6 +158,25 @@ export default function App() {
         setStepIndex(-1);
         setSteps([]);
         say("All done.");
+      },
+      onPressed: () => {
+        // After each key press, Gemini Nano reads the display so the person knows the press landed.
+        const en = engineRef.current;
+        const m = en?.map;
+        if (!en || !m?.display || readingRef.current) return;
+        readingRef.current = true;
+        setTimeout(async () => {
+          try {
+            const [y0, x0, y1, x1] = m.display!;
+            const r = await readDisplay(en.snapshot(640, [Math.max(0, y0 - 0.02), Math.max(0, x0 - 0.02), Math.min(1, y1 + 0.02), Math.min(1, x1 + 0.02)]));
+            addLog({ what: `Checked the display: "${r.text}"`, source: r.source, ms: r.ms, sent: r.source === "in_cloud" ? "A crop of the display" : "Nothing" });
+            speak(`Display: ${r.text}`, { interrupt: false });
+          } catch {
+            /* ignore */
+          } finally {
+            readingRef.current = false;
+          }
+        }, 700);
       },
       onPanelMoved: () => doMapRef.current("The panel moved. Hold still while I map it again."),
     };
@@ -258,6 +290,56 @@ export default function App() {
       setBusy(null);
     }
   }, [map, busy, say, addLog]);
+
+  const useSaved = useCallback(
+    async (p: SavedPanel) => {
+      const engine = engineRef.current;
+      setSavedMenu(false);
+      if (!engine) return;
+      const t0 = performance.now();
+      const a = align(decodeGray(p.ref), grayFrom(engine.video));
+      const moved = { ...p.map, buttons: p.map.buttons.map((b) => ({ ...b, box: moveBox(b.box, a) })), display: p.map.display ? moveBox(p.map.display, a) : null };
+      engine.cancelTask();
+      setSteps([]);
+      setStepIndex(-1);
+      engine.setMap(moved);
+      setMap(moved);
+      setCurrentSaved(p);
+      setShareCode(null);
+      const pct = Math.round(a.confidence * 100);
+      addLog({ what: `Recognised the saved ${p.name.toLowerCase()} (match ${pct}%)`, source: "device_only", ms: Math.round(performance.now() - t0), sent: "Nothing" });
+      if (a.confidence < 0.3) say(`I loaded your ${p.name}, but I cannot see it clearly. Point the camera at it, or map it again.`);
+      else say(`${p.name} loaded from your saved panels. Slide your finger over it.`);
+    },
+    [addLog, say],
+  );
+
+  const doShare = useCallback(async () => {
+    if (!currentSaved) return;
+    try {
+      const code = await sharePanel(currentSaved);
+      if (!code) throw new Error("no code");
+      setShareCode(code);
+      say(`Share code ${code.split("").join(" ")}. Type it into Fingertip on another device.`);
+    } catch {
+      say("Sharing needs an internet connection.");
+    }
+  }, [currentSaved, say]);
+
+  const doLoadCode = useCallback(async () => {
+    try {
+      const p = await loadShared(codeInput);
+      if (!p) {
+        say("No panel has that code.");
+        return;
+      }
+      setSaved(listLocal());
+      setCodeInput("");
+      await useSaved(p);
+    } catch {
+      say("Loading a shared panel needs an internet connection.");
+    }
+  }, [codeInput, say, useSaved]);
 
   const cancelTask = useCallback(() => {
     engineRef.current?.cancelTask();
@@ -419,6 +501,38 @@ export default function App() {
                   )}
                 </div>
               )}
+            </div>
+
+            <div className="saved">
+              <div className="row">
+                <div className="dropdown">
+                  <button aria-haspopup="listbox" aria-expanded={savedMenu} onClick={() => setSavedMenu((v) => !v)} disabled={!saved.length}>
+                    Saved panels{saved.length ? ` (${saved.length})` : ""}
+                  </button>
+                  {savedMenu && (
+                    <ul role="listbox" className="menu">
+                      {saved.map((p) => (
+                        <li key={p.id} role="option" aria-selected={currentSaved?.id === p.id}>
+                          <button onClick={() => useSaved(p)}>
+                            {p.name}
+                            <span className="menu-sub">{p.map.buttons.length} buttons, {new Date(p.savedAt).toLocaleDateString()}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <button onClick={doShare} disabled={!currentSaved || !online}>Share with family</button>
+              </div>
+              {shareCode && (
+                <p className="code" aria-live="polite">
+                  Share code <strong>{shareCode}</strong>. Type it into Fingertip on another phone or laptop.
+                </p>
+              )}
+              <div className="task-row">
+                <input aria-label="Share code from a family member" inputMode="numeric" maxLength={6} value={codeInput} onChange={(e) => setCodeInput(e.target.value.replace(/\D/g, ""))} placeholder="Have a code? 6 digits" />
+                <button onClick={doLoadCode} disabled={codeInput.length !== 6}>Load</button>
+              </div>
             </div>
 
             <form

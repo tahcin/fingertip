@@ -10,6 +10,8 @@ export interface EngineEvents {
   onButton?: (b: Button | null) => void;
   onStepReached?: (index: number) => void;
   onTaskDone?: () => void;
+  /** A step was pressed (the finger dwelt on it, then moved on). */
+  onPressed?: (button: Button, index: number) => void;
   onPanelMoved?: () => void;
   onFps?: (fps: number, detectMs: number) => void;
 }
@@ -71,12 +73,11 @@ export class Engine {
   async startSample(url: string) {
     const old = this.video.srcObject as MediaStream | null;
     old?.getTracks().forEach((t) => t.stop());
-    const img = new Image();
-    img.src = url;
-    await img.decode();
+    // createImageBitmap, not img.decode(): decode() can hang in a background tab.
+    const img = await createImageBitmap(await (await fetch(url)).blob());
     const c = document.createElement("canvas");
-    c.width = img.naturalWidth;
-    c.height = img.naturalHeight;
+    c.width = img.width;
+    c.height = img.height;
     const ctx = c.getContext("2d")!;
     const paint = () => ctx.drawImage(img, 0, 0);
     paint();
@@ -162,6 +163,7 @@ export class Engine {
   /** Move on to the next step (also used by the keyboard). */
   advance() {
     if (this.stepIndex < 0) return;
+    this.events.onPressed?.(this.steps[this.stepIndex], this.stepIndex);
     this.stepIndex += 1;
     this.dwellSince = 0;
     this.dwelled = false;
@@ -172,7 +174,7 @@ export class Engine {
       this.events.onTaskDone?.();
     } else {
       this.events.onStepReached?.(this.stepIndex);
-      speak(`Next: ${this.steps[this.stepIndex].label}.`);
+      speak(`Next: ${this.steps[this.stepIndex].label}.`, { interrupt: false });
     }
   }
 
