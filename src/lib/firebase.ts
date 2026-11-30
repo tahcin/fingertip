@@ -18,9 +18,10 @@ export const firebaseConfig = {
 export const app = initializeApp(firebaseConfig);
 
 // Local development uses an App Check debug token; the deployed site uses reCAPTCHA Enterprise.
-if (env.DEV && env.VITE_APPCHECK_DEBUG_TOKEN) {
+// import.meta.env is read inside the DEV check so the token is removed from production builds.
+if (import.meta.env.DEV && import.meta.env.VITE_APPCHECK_DEBUG_TOKEN) {
   (self as unknown as { FIREBASE_APPCHECK_DEBUG_TOKEN: string }).FIREBASE_APPCHECK_DEBUG_TOKEN =
-    env.VITE_APPCHECK_DEBUG_TOKEN;
+    import.meta.env.VITE_APPCHECK_DEBUG_TOKEN;
 }
 
 if (env.VITE_RECAPTCHA_SITE_KEY) {
