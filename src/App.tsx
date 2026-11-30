@@ -703,6 +703,9 @@ export default function App() {
                     Run on recorded video
                   </button>
                 )}
+                <button className="ghost-dark big" onClick={() => start(undefined, "/samples/keypad-hand.mp4")} disabled={phase === "loading"}>
+                  Try a recorded hand
+                </button>
                 <label className="file-btn">
                   <input
                     type="file"

@@ -9,3 +9,5 @@ All from Wikimedia Commons, cropped and resized.
 | microwave-panasonic-sd69.jpg | https://commons.wikimedia.org/wiki/File:Panasonic_NN-SD69LS_20220410.jpg | CC BY-SA 4.0, Mrbeastmodeallday |
 | elevator-panel.jpg | https://commons.wikimedia.org/wiki/File:Elevator_panel_with_no_13_(cropped).jpg | CC BY 2.0, Yoshimasa Niwa |
 | washer-heran.jpg | https://commons.wikimedia.org/wiki/File:Heran_HWM-1311_control_panel_20190817.jpg | CC BY-SA 4.0, OnionBulb |
+
+| keypad-hand.mp4 (resized) | https://www.pexels.com/video/close-up-of-a-person-pressing-on-a-keypad-9453911/ | Pexels License, Cliff Mote |
