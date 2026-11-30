@@ -314,8 +314,8 @@ export class Engine {
       const isT = target?.id === b.id;
       const isH = hover?.id === b.id;
       ctx.lineWidth = isT || isH ? 5 : 2.5;
-      ctx.strokeStyle = isT ? "#e8590c" : isH ? "#1b7f5a" : "rgba(255,255,255,0.85)";
-      ctx.fillStyle = isT ? "rgba(232,89,12,0.18)" : isH ? "rgba(27,127,90,0.22)" : "rgba(0,0,0,0)";
+      ctx.strokeStyle = isT ? "#ffd60a" : isH ? "#ffffff" : "rgba(255,255,255,0.7)";
+      ctx.fillStyle = isT ? "rgba(255,214,10,0.22)" : isH ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0)";
       ctx.beginPath();
       ctx.roundRect(x0 * w, y0 * h, (x1 - x0) * w, (y1 - y0) * h, 8);
       ctx.fill();
@@ -330,8 +330,8 @@ export class Engine {
       ctx.setLineDash([]);
     }
     if (reading) {
-      ctx.fillStyle = "#ffd43b";
-      ctx.strokeStyle = "#1a1a1a";
+      ctx.fillStyle = "#ffd60a";
+      ctx.strokeStyle = "#0b0d12";
       ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.arc(reading.x * w, reading.y * h, 12, 0, Math.PI * 2);
