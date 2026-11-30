@@ -36,18 +36,22 @@ function useClick() {
   };
 }
 
-function GlassPanel({ sound }: { sound: boolean }) {
+function GlassPanel() {
+  const [sound, setSound] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const fingerRef = useRef<HTMLSpanElement>(null);
   const [active, setActive] = useState<string | null>(null);
-  const [touched, setTouched] = useState(false);
+  const [playing, setPlaying] = useState(() => !reduced());
   const [readout, setReadout] = useState("Reheat");
   const [disp, setDisp] = useState("12:00");
+  const [announce, setAnnounce] = useState("");
   const buf = useRef("");
   const activeRef = useRef<string | null>(null);
   const click = useClick();
   const soundRef = useRef(sound);
-  soundRef.current = sound;
+  useEffect(() => {
+    soundRef.current = sound;
+  }, [sound]);
 
   const light = (k: string | null) => {
     if (k === activeRef.current) return;
@@ -70,66 +74,98 @@ function GlassPanel({ sound }: { sound: boolean }) {
     }
   };
 
-  // The idle tour: a yellow finger drifts key to key, as if someone were cooking.
-  useEffect(() => {
-    if (touched) return;
+  const placeFinger = (k: string, animate: boolean, done?: () => void) => {
     const panel = panelRef.current;
     const finger = fingerRef.current;
-    if (!panel || !finger) return;
-    const keyEl = (k: string) => panel.querySelector<HTMLElement>(`[data-key="${k}"]`);
-    const place = (k: string, animate: boolean) => {
-      const el = keyEl(k);
-      if (!el) return;
-      const x = el.offsetLeft + el.offsetWidth * 0.62;
-      const y = el.offsetTop + el.offsetHeight * 0.66;
-      if (animate && !reduced()) gsap.to(finger, { x, y, duration: 0.9, ease: "power3.inOut", onComplete: () => light(k) });
-      else {
-        gsap.set(finger, { x, y });
-        light(k);
-      }
-    };
+    const el = panel?.querySelector<HTMLElement>(`[data-key="${k}"]`);
+    if (!el || !finger) return;
+    const x = el.offsetLeft + el.offsetWidth * 0.62;
+    const y = el.offsetTop + el.offsetHeight * 0.66;
+    gsap.killTweensOf(finger);
+    if (animate && !reduced()) gsap.to(finger, { x, y, duration: 0.9, ease: "power3.inOut", onComplete: done });
+    else {
+      gsap.set(finger, { x, y });
+      done?.();
+    }
+  };
+
+  // The demo: a yellow finger drifts key to key, as if someone were setting two minutes. Stops when you take over or press Pause.
+  useEffect(() => {
+    placeFinger(activeRef.current ?? TOUR[0], false, () => light(activeRef.current ?? TOUR[0]));
+    if (!playing) return;
     let i = 0;
-    place(TOUR[0], false);
-    if (reduced()) return;
     const t = setInterval(() => {
       i = (i + 1) % TOUR.length;
-      place(TOUR[i], true);
+      placeFinger(TOUR[i], true, () => light(TOUR[i]));
     }, 1900);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [touched]);
+  }, [playing]);
 
   const onMove = (e: React.PointerEvent) => {
     const panel = panelRef.current;
     if (!panel) return;
-    if (!touched) setTouched(true);
+    if (playing) setPlaying(false);
     const r = panel.getBoundingClientRect();
+    gsap.killTweensOf(fingerRef.current);
     gsap.set(fingerRef.current, { x: e.clientX - r.left, y: e.clientY - r.top });
     const el = (e.target as HTMLElement).closest<HTMLElement>("[data-key]");
     light(el?.dataset.key ?? null);
+  };
+
+  const onKey = (e: React.KeyboardEvent) => {
+    const cols = 4;
+    const cur = Math.max(0, KEYS.indexOf(activeRef.current ?? KEYS[0]));
+    const moves: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: cols, ArrowUp: -cols };
+    let next = -1;
+    if (e.key in moves) next = cur + moves[e.key];
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = KEYS.length - 1;
+    else return;
+    e.preventDefault();
+    if (next < 0 || next >= KEYS.length) {
+      setAnnounce(`Edge of the panel. ${KEYS[cur]}.`);
+      return;
+    }
+    if (playing) setPlaying(false);
+    const k = KEYS[next];
+    placeFinger(k, true);
+    light(k);
+    setAnnounce(k);
   };
 
   return (
     <div className="glass-wrap">
       <div
         ref={panelRef}
-        className={`glass ${touched ? "glass-live" : ""}`}
+        className="glass"
+        role="group"
+        tabIndex={0}
+        aria-roledescription="demo panel"
+        aria-label="Try it here: a flat microwave panel with 16 keys you cannot feel. Use the arrow keys to move between keys and hear each one named."
         onPointerMove={onMove}
         onPointerDown={onMove}
         onPointerLeave={() => light(null)}
-        aria-hidden="true"
+        onKeyDown={onKey}
+        onFocus={() => {
+          if (playing) setPlaying(false);
+          setAnnounce(activeRef.current ?? readout);
+        }}
       >
-        <div className="glass-display">
+        <div className="glass-display" aria-hidden="true">
           <span>{disp}</span>
         </div>
-        <div className="glass-keys">
+        <div className="glass-keys" aria-hidden="true">
           {KEYS.map((k) => (
             <span key={k} data-key={k} className={`gk ${active === k ? "gk-on" : ""}`}>
               <span className="gk-print">{k}</span>
             </span>
           ))}
         </div>
-        <span ref={fingerRef} className="glass-finger" />
+        <span ref={fingerRef} className="glass-finger" aria-hidden="true" />
+      </div>
+      <div className="sr-only" aria-live="assertive" aria-atomic="true">
+        {announce}
       </div>
       <div className="readout" aria-hidden="true">
         <Tip mood={active ? "point" : "idle"} size={92} className="readout-tip" />
@@ -139,6 +175,16 @@ function GlassPanel({ sound }: { sound: boolean }) {
           </div>
           <p className="readout-say">Said out loud the moment a finger reaches it.</p>
         </div>
+      </div>
+      <div className="glass-tools">
+        <button type="button" className="pill-dark" onClick={() => setPlaying((p) => !p)} aria-pressed={!playing}>
+          <span className={playing ? "ico-pause" : "ico-play"} aria-hidden="true" />
+          {playing ? "Pause the demo" : "Play the demo"}
+        </button>
+        <button type="button" className="pill-dark" role="switch" aria-checked={sound} onClick={() => setSound((v) => !v)}>
+          <span className="switch" aria-hidden="true" />
+          Key clicks
+        </button>
       </div>
     </div>
   );
@@ -189,17 +235,16 @@ function TaskArt() {
 
 export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactNode; onSample: () => void; onCamera: () => void; busy: boolean }) {
   const root = useRef<HTMLDivElement>(null);
-  const [sound, setSound] = useState(false);
   const [endMood, setEndMood] = useState<TipMood>("wave");
 
   useEffect(() => {
     if (reduced() || !root.current) return;
     const ctx = gsap.context(() => {
       gsap.from(".hero-line", { yPercent: 110, duration: 1.1, ease: "power4.out", stagger: 0.09 });
-      gsap.from(".hero-sub, .hero-actions, .hero-fine", { y: 18, opacity: 0, duration: 0.8, ease: "power3.out", delay: 0.35, stagger: 0.08 });
+      gsap.from(".hero-problem, .hero-sub, .hero-actions, .hero-facts, .hero-fine", { y: 18, opacity: 0, duration: 0.8, ease: "power3.out", delay: 0.35, stagger: 0.08 });
       gsap.from(".glass-wrap", { y: 40, opacity: 0, duration: 1.1, ease: "power3.out", delay: 0.2 });
       gsap.utils.toArray<HTMLElement>(".reveal").forEach((el) => {
-        gsap.from(el, { y: 48, opacity: 0, duration: 0.9, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 86%" } });
+        gsap.from(el, { y: 48, opacity: 0, duration: 0.9, ease: "power3.out", scrollTrigger: { trigger: el, start: "top 92%", once: true } });
       });
       gsap.from(".a-box", {
         scale: 0.4,
@@ -209,19 +254,6 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
         duration: 0.5,
         ease: "back.out(2)",
         scrollTrigger: { trigger: ".art-map", start: "top 80%" },
-      });
-      gsap.utils.toArray<HTMLElement>(".stat-num[data-fmt=pct]").forEach((el) => {
-        const end = Number(el.dataset.n);
-        const o = { v: 0 };
-        gsap.to(o, {
-          v: end,
-          duration: 1.4,
-          ease: "power2.out",
-          onUpdate: () => {
-            el.textContent = `${Math.round(o.v)}%`;
-          },
-          scrollTrigger: { trigger: el, start: "top 85%" },
-        });
       });
       gsap.from(".lane", { y: 40, opacity: 0, stagger: 0.12, duration: 0.8, ease: "power3.out", scrollTrigger: { trigger: ".lanes", start: "top 80%" } });
       gsap.from(".lane-arrow", {
@@ -240,27 +272,42 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
       <section className="hero-x" aria-labelledby="hero-title">
         <div className="hero-x-inner">
           <div className="hero-x-copy">
-            <h1 id="hero-title" aria-label="Hear the button under your finger.">
-              <span className="hero-mask" aria-hidden="true">
+            <p className="hero-problem">
+              Microwaves, washing machines and lifts now have flat glass where the buttons used to be. If you are blind, there is nothing to feel, so you have
+              to ask someone to press it for you.
+            </p>
+            <h1 id="hero-title">
+              <span className="hero-mask">
                 <span className="hero-line">Hear the button</span>
-              </span>
-              <span className="hero-mask" aria-hidden="true">
+              </span>{" "}
+              <span className="hero-mask">
                 <span className="hero-line">under your finger.</span>
               </span>
             </h1>
             <p className="hero-sub">
-              Microwaves, washing machines and lifts now come with flat glass panels that have nothing to feel. Point a camera at one and hover a finger over
-              it, and Fingertip names each key out loud and guides you to the one you need.
+              Point your phone's camera at the panel and hover a finger over it. Fingertip names each key out loud and guides you to the one you need.
             </p>
             <div className="hero-actions">{actions}</div>
             <p className="hero-fine">No webcam? The sample uses a photo of a real microwave and your mouse plays the finger. Headphones help.</p>
+            <ul className="hero-facts" aria-label="The problem in numbers">
+              <li>
+                <strong>1 in 5</strong>
+                <span>blind and low-vision people cannot operate some newer appliances on their own.</span>
+              </li>
+              <li>
+                <strong>82%</strong>
+                <span>name flat or unlabelled buttons as a barrier.</span>
+              </li>
+              <li className="hero-facts-src">
+                <a href="https://employmentservices.visionaustralia.org/community/news/2026-03-30/how-brands-measure-our-accessibility-check">
+                  Vision Australia Home Appliance Survey 2025
+                </a>
+                , 627 people in Australia and New Zealand
+              </li>
+            </ul>
           </div>
           <div className="hero-x-panel">
-            <GlassPanel sound={sound} />
-            <button type="button" className="sound-toggle" aria-pressed={sound} onClick={() => setSound((s) => !s)}>
-              <span className="sound-ico" aria-hidden="true" />
-              {sound ? "Key clicks on" : "Key clicks off"}
-            </button>
+            <GlassPanel />
           </div>
         </div>
         <a className="scroll-cue" href="#how">
@@ -310,23 +357,67 @@ export function Landing({ actions, onSample, onCamera, busy }: { actions: ReactN
       <section className="sec sec-why" aria-labelledby="why-title">
         <div className="sec-inner why">
           <h2 id="why-title" className="sec-title reveal">
-            Newer appliances are getting harder to use without sight.
+            Nothing to feel, so you have to ask. Every time.
           </h2>
-          <div className="stats">
-            <div className="stat reveal">
-              <span className="stat-num" data-n="5" data-fmt="ratio">
-                1 in 5
-              </span>
-              <p>blind and low-vision people surveyed cannot operate some newer appliances on their own.</p>
+          <div className="why-grid">
+            <div className="why-story reveal">
+              <p>
+                A flat panel works like a touchscreen split into invisible regions. Without sight, the only ways in are to ask a sighted person to press it, or to
+                get one to stick bump dots and braille labels on it first, and then memorise the layout.
+              </p>
+              <p>That only covers your own kitchen. The microwave in a hotel room, a friend's washing machine or the coffee machine at work starts from zero.</p>
+              <figure className="quote">
+                <blockquote>
+                  <p>"It's frustrating because I've got to try and ask someone for help and I feel bad because I don't like relying on people."</p>
+                </blockquote>
+                <figcaption>
+                  Shae, whose new microwave is touch only, speaking to{" "}
+                  <a href="https://www.choice.com.au/home-and-living/kitchen/articles/modern-appliances-are-leaving-the-blind-behind">CHOICE, 2026</a>
+                </figcaption>
+              </figure>
             </div>
-            <div className="stat reveal">
-              <span className="stat-num" data-n="82" data-fmt="pct">
-                82%
-              </span>
-              <p>name flat or unlabelled buttons as a barrier, the single most common complaint.</p>
+            <div className="why-side">
+              <div className="stat reveal">
+                <span className="stat-num">61%</span>
+                <p>have modified appliances themselves to make them usable, with bump dots, braille labels or a memorised layout.</p>
+              </div>
+              <div className="stat reveal">
+                <span className="stat-num">52%</span>
+                <p>say newer appliances are less accessible than the ones they replaced. Only 19% say they got better.</p>
+              </div>
+              <div className="law reveal">
+                <h3>No law fixes it</h3>
+                <p>
+                  The European Accessibility Act left household appliances out of scope, and no US accessibility law covers them. Blind people have to work around
+                  every new panel themselves.
+                </p>
+              </div>
             </div>
           </div>
-          <p className="why-src reveal">Source: Vision Australia Home Appliance Survey 2025, 627 people across Australia and New Zealand.</p>
+          <div className="why-src reveal">
+            <h3>Sources</h3>
+            <ul>
+              <li>
+                <a href="https://employmentservices.visionaustralia.org/community/news/2026-03-30/how-brands-measure-our-accessibility-check">
+                  Vision Australia Home Appliance Survey 2025
+                </a>
+                , 627 people in Australia and New Zealand
+              </li>
+              <li>
+                <a href="https://afb.org/appliance-accessibility-design-features-support-blind-low-vision-users">American Foundation for the Blind</a>, appliance
+                design guidance on flat touch panels
+              </li>
+              <li>
+                <a href="https://www.choice.com.au/home-and-living/kitchen/articles/modern-appliances-are-leaving-the-blind-behind">
+                  CHOICE, Modern appliances are leaving the blind behind
+                </a>
+              </li>
+              <li>
+                <a href="https://www.edf-feph.org/newsroom-news-our-analysis-european-accessibility-act/">European Disability Forum</a>, analysis of the
+                European Accessibility Act
+              </li>
+            </ul>
+          </div>
         </div>
       </section>
 

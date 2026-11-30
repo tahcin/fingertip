@@ -33,6 +33,9 @@ interface LogEntry {
   sent: string;
 }
 
+/** The key name as shown on screen, matching what is spoken ("2", not "Number 2"). */
+const shown = (label: string) => label.replace(/^number\s+(\d+)$/i, "$1");
+
 function SourceBadge({ source }: { source: LogEntry["source"] }) {
   const label =
     source === "in_cloud" ? "Cloud Gemini" : source === "on_device" ? "Gemini Nano, on device" : source === "rules" ? "Rules, on device" : "On device, no model";
@@ -656,6 +659,9 @@ export default function App() {
 
   return (
     <div className="page">
+      <a className="skip" href="#content">
+        Skip to main content
+      </a>
       <header className={`top ${phase === "ready" ? "" : "top-dark"}`}>
         <div className="brand">
           <span className="mark" aria-hidden="true">
@@ -663,7 +669,7 @@ export default function App() {
           </span>
           <span>Fingertip</span>
         </div>
-        <div className="chips" aria-label="Status">
+        <div className="chips" role="group" aria-label="Status">
           <span className={`chip ${online ? "ok" : "warn"}`}>{online ? "Online" : "Offline"}</span>
           <span className={`chip ${nano === "available" ? "ok" : ""}`}>{nanoLabel}</span>
           {phase === "ready" && !sampleMode && <span className="chip">Hand tracking {fps} fps</span>}
@@ -671,41 +677,42 @@ export default function App() {
         </div>
       </header>
 
-      {phase !== "ready" && (
-        <Landing
-          busy={phase === "loading"}
-          onSample={() => start(SAMPLES[0].src)}
-          onCamera={() => start()}
-          actions={
-            <>
-              <button className="signal big" onClick={() => start()} disabled={phase === "loading"}>
-                {phase === "loading" ? status || "Starting" : "Start with camera"}
-              </button>
-              <button className="ghost-dark big" onClick={() => start(SAMPLES[0].src)} disabled={phase === "loading"}>
-                Try a sample panel
-              </button>
-              {footageParam && (
-                <button className="ghost-dark big" onClick={() => start(undefined, footageParam)} disabled={phase === "loading"}>
-                  Run on recorded video
+      <main id="content" tabIndex={-1} className={`main ${phase === "ready" ? "" : "main-idle"}`}>
+        {phase !== "ready" && (
+          <Landing
+            busy={phase === "loading"}
+            onSample={() => start(SAMPLES[0].src)}
+            onCamera={() => start()}
+            actions={
+              <>
+                <button className="signal big" onClick={() => start()} disabled={phase === "loading"}>
+                  {phase === "loading" ? status || "Starting" : "Start with camera"}
                 </button>
-              )}
-              <label className="file-btn">
-                <input
-                  type="file"
-                  accept="video/*"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) start(undefined, URL.createObjectURL(f));
-                  }}
-                />
-                Use a video file
-              </label>
-            </>
-          }
-        />
-      )}
-      <main className={`main ${phase === "ready" ? "" : "main-idle"}`}>
-        <section className={`stage ${phase === "ready" ? "" : "stage-hidden"}`} aria-label="Camera view">
+                <button className="ghost-dark big" onClick={() => start(SAMPLES[0].src)} disabled={phase === "loading"}>
+                  Try a sample panel
+                </button>
+                {footageParam && (
+                  <button className="ghost-dark big" onClick={() => start(undefined, footageParam)} disabled={phase === "loading"}>
+                    Run on recorded video
+                  </button>
+                )}
+                <label className="file-btn">
+                  <input
+                    type="file"
+                    accept="video/*"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) start(undefined, URL.createObjectURL(f));
+                    }}
+                  />
+                  Use a video file
+                </label>
+              </>
+            }
+          />
+        )}
+        {phase === "ready" && <h1 className="sr-only">Fingertip, live panel</h1>}
+        <section className={`stage ${phase === "ready" ? "" : "stage-hidden"}`} aria-label="Camera view" aria-hidden={phase !== "ready"}>
           <div
             className={`frame ${sampleMode ? "sample" : ""}`}
             onPointerMove={(e) => {
@@ -728,7 +735,7 @@ export default function App() {
           </div>
           <div className="now">
             <div className={`now-label ${hover ? "now-key" : ""}`} aria-hidden="true" key={hover ? hover.label : "none"}>
-              <span>{hover ? hover.label : handSeen ? (map ? "Between keys" : "Finger found") : map ? "Hover a finger over the panel" : "Say: map this"}</span>
+              <span>{hover ? shown(hover.label) : handSeen ? (map ? "Between keys" : "Finger found") : map ? "Hover a finger over the panel" : "Say: map this"}</span>
             </div>
             {caption && (
               <p className="caption">
@@ -760,10 +767,10 @@ export default function App() {
             </div>
 
             <ol className="flow">
-              <li className={map ? "done" : "current"}>
+              <li className={map ? "done" : "current"} aria-current={map ? undefined : "step"}>
                 <div className="flow-head">
                   <span className="num">1</span>
-                  <h3>Map the panel</h3>
+                  <h2>Map the panel</h2>
                   {map && <span className="tag">Done</span>}
                 </div>
                 <div className="row">
@@ -789,10 +796,10 @@ export default function App() {
                   )}
                 </div>
               </li>
-              <li className={map && !steps.length ? "current" : map ? "done" : ""}>
+              <li className={map && !steps.length ? "current" : map ? "done" : ""} aria-current={map && !steps.length ? "step" : undefined}>
                 <div className="flow-head">
                   <span className="num">2</span>
-                  <h3>Explore</h3>
+                  <h2>Explore</h2>
                 </div>
                 <p className="flow-text">Hover a finger just above the panel without touching it. Each key is spoken as you reach it.</p>
                 <div className="row">
@@ -807,10 +814,10 @@ export default function App() {
                   </button>
                 </div>
               </li>
-              <li className={steps.length ? "current" : ""}>
+              <li className={steps.length ? "current" : ""} aria-current={steps.length ? "step" : undefined}>
                 <div className="flow-head">
                   <span className="num">3</span>
-                  <h3>Do a task</h3>
+                  <h2>Do a task</h2>
                 </div>
                 <form
                   className="task-row"
@@ -844,7 +851,7 @@ export default function App() {
                     <ol>
                       {steps.map((s, i) => (
                         <li key={i} className={i < stepIndex ? "done" : i === stepIndex ? "current" : ""}>
-                          <span className="step-label">{s.label}</span>
+                          <span className="step-label">{shown(s.label)}</span>
                           {i < stepIndex && <span className="tag">Pressed</span>}
                           {i === stepIndex && <span className="tag tag-now">Now</span>}
                         </li>
