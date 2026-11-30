@@ -1,0 +1,192 @@
+{
+ "name": "Lift panel",
+ "madeWith": "Cloud Gemini, mapped once from this file by the Fingertip team",
+ "buttons": [
+  {
+   "id": "Number 11#1",
+   "label": "Number 11",
+   "box": [
+    0.075,
+    0.029,
+    0.233,
+    0.206
+   ]
+  },
+  {
+   "id": "Number 12#1",
+   "label": "Number 12",
+   "box": [
+    0.075,
+    0.22,
+    0.23,
+    0.396
+   ]
+  },
+  {
+   "id": "Number 14#1",
+   "label": "Number 14",
+   "box": [
+    0.073,
+    0.408,
+    0.23,
+    0.584
+   ]
+  },
+  {
+   "id": "Number 15#1",
+   "label": "Number 15",
+   "box": [
+    0.073,
+    0.597,
+    0.24,
+    0.775
+   ]
+  },
+  {
+   "id": "Number 16#1",
+   "label": "Number 16",
+   "box": [
+    0.075,
+    0.786,
+    0.24,
+    0.966
+   ]
+  },
+  {
+   "id": "Number 6#1",
+   "label": "Number 6",
+   "box": [
+    0.257,
+    0.029,
+    0.401,
+    0.207
+   ]
+  },
+  {
+   "id": "Number 7#1",
+   "label": "Number 7",
+   "box": [
+    0.257,
+    0.22,
+    0.401,
+    0.397
+   ]
+  },
+  {
+   "id": "Number 8#1",
+   "label": "Number 8",
+   "box": [
+    0.257,
+    0.408,
+    0.408,
+    0.584
+   ]
+  },
+  {
+   "id": "Number 9#1",
+   "label": "Number 9",
+   "box": [
+    0.259,
+    0.597,
+    0.408,
+    0.775
+   ]
+  },
+  {
+   "id": "Number 10#1",
+   "label": "Number 10",
+   "box": [
+    0.257,
+    0.786,
+    0.408,
+    0.966
+   ]
+  },
+  {
+   "id": "L#1",
+   "label": "L",
+   "box": [
+    0.423,
+    0.029,
+    0.553,
+    0.209
+   ]
+  },
+  {
+   "id": "Number 2#1",
+   "label": "Number 2",
+   "box": [
+    0.421,
+    0.22,
+    0.56,
+    0.397
+   ]
+  },
+  {
+   "id": "Number 3#1",
+   "label": "Number 3",
+   "box": [
+    0.421,
+    0.408,
+    0.56,
+    0.584
+   ]
+  },
+  {
+   "id": "Number 4#1",
+   "label": "Number 4",
+   "box": [
+    0.421,
+    0.597,
+    0.567,
+    0.775
+   ]
+  },
+  {
+   "id": "Number 5#1",
+   "label": "Number 5",
+   "box": [
+    0.421,
+    0.786,
+    0.565,
+    0.966
+   ]
+  },
+  {
+   "id": "Door open#1",
+   "label": "Door open",
+   "box": [
+    0.587,
+    0.048,
+    0.726,
+    0.219
+   ]
+  },
+  {
+   "id": "Door close#1",
+   "label": "Door close",
+   "box": [
+    0.592,
+    0.775,
+    0.726,
+    0.946
+   ]
+  },
+  {
+   "id": "Alarm#1",
+   "label": "Alarm",
+   "box": [
+    0.738,
+    0.048,
+    0.878,
+    0.22
+   ]
+  }
+ ],
+ "display": [
+  0.601,
+  0.39,
+  0.834,
+  0.604
+ ]
+}

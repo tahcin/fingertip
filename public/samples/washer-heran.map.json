@@ -1,0 +1,82 @@
+{
+ "name": "Washing machine",
+ "madeWith": "Cloud Gemini, mapped once from this file by the Fingertip team",
+ "buttons": [
+  {
+   "id": "Function#1",
+   "label": "Function",
+   "box": [
+    0.438,
+    0.333,
+    0.642,
+    0.363
+   ]
+  },
+  {
+   "id": "Water level#1",
+   "label": "Water level",
+   "box": [
+    0.441,
+    0.392,
+    0.644,
+    0.424
+   ]
+  },
+  {
+   "id": "Reservation#1",
+   "label": "Reservation",
+   "box": [
+    0.444,
+    0.43,
+    0.644,
+    0.475
+   ]
+  },
+  {
+   "id": "Process#1",
+   "label": "Process",
+   "box": [
+    0.441,
+    0.484,
+    0.644,
+    0.529
+   ]
+  },
+  {
+   "id": "Tub wash#1",
+   "label": "Tub wash",
+   "box": [
+    0.441,
+    0.542,
+    0.644,
+    0.591
+   ]
+  },
+  {
+   "id": "Power#1",
+   "label": "Power",
+   "box": [
+    0.239,
+    0.608,
+    0.435,
+    0.651
+   ]
+  },
+  {
+   "id": "Start / Pause#1",
+   "label": "Start / Pause",
+   "box": [
+    0.463,
+    0.608,
+    0.66,
+    0.651
+   ]
+  }
+ ],
+ "display": [
+  0.22,
+  0.432,
+  0.392,
+  0.489
+ ]
+}

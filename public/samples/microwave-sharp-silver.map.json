@@ -1,0 +1,202 @@
+{
+ "name": "Silver microwave",
+ "madeWith": "Cloud Gemini, mapped once from this file by the Fingertip team",
+ "buttons": [
+  {
+   "id": "Popcorn#1",
+   "label": "Popcorn",
+   "box": [
+    0.388,
+    0.083,
+    0.45,
+    0.333
+   ]
+  },
+  {
+   "id": "Minute Plus#1",
+   "label": "Minute Plus",
+   "box": [
+    0.389,
+    0.475,
+    0.453,
+    0.727
+   ]
+  },
+  {
+   "id": "Number 1#1",
+   "label": "Number 1",
+   "box": [
+    0.51,
+    0.183,
+    0.566,
+    0.229
+   ]
+  },
+  {
+   "id": "Number 2#1",
+   "label": "Number 2",
+   "box": [
+    0.513,
+    0.384,
+    0.567,
+    0.434
+   ]
+  },
+  {
+   "id": "Number 3#1",
+   "label": "Number 3",
+   "box": [
+    0.512,
+    0.588,
+    0.569,
+    0.632
+   ]
+  },
+  {
+   "id": "Number 4#1",
+   "label": "Number 4",
+   "box": [
+    0.574,
+    0.185,
+    0.63,
+    0.234
+   ]
+  },
+  {
+   "id": "Number 5#1",
+   "label": "Number 5",
+   "box": [
+    0.575,
+    0.386,
+    0.631,
+    0.431
+   ]
+  },
+  {
+   "id": "Number 6#1",
+   "label": "Number 6",
+   "box": [
+    0.576,
+    0.58,
+    0.631,
+    0.634
+   ]
+  },
+  {
+   "id": "Number 7#1",
+   "label": "Number 7",
+   "box": [
+    0.637,
+    0.187,
+    0.688,
+    0.225
+   ]
+  },
+  {
+   "id": "Number 8#1",
+   "label": "Number 8",
+   "box": [
+    0.637,
+    0.383,
+    0.689,
+    0.433
+   ]
+  },
+  {
+   "id": "Number 9#1",
+   "label": "Number 9",
+   "box": [
+    0.638,
+    0.582,
+    0.693,
+    0.632
+   ]
+  },
+  {
+   "id": "Power Level#1",
+   "label": "Power Level",
+   "box": [
+    0.697,
+    0.138,
+    0.756,
+    0.278
+   ]
+  },
+  {
+   "id": "Number 0#1",
+   "label": "Number 0",
+   "box": [
+    0.698,
+    0.386,
+    0.753,
+    0.431
+   ]
+  },
+  {
+   "id": "Timer Clock#1",
+   "label": "Timer Clock",
+   "box": [
+    0.696,
+    0.537,
+    0.759,
+    0.677
+   ]
+  },
+  {
+   "id": "Stop Clear#1",
+   "label": "Stop Clear",
+   "box": [
+    0.786,
+    0.076,
+    0.853,
+    0.479
+   ]
+  },
+  {
+   "id": "Start#1",
+   "label": "Start",
+   "box": [
+    0.785,
+    0.483,
+    0.854,
+    0.733
+   ]
+  },
+  {
+   "id": "Cook#1",
+   "label": "Cook",
+   "box": [
+    0.913,
+    0.131,
+    0.979,
+    0.312
+   ]
+  },
+  {
+   "id": "Defrost#1",
+   "label": "Defrost",
+   "box": [
+    0.913,
+    0.322,
+    0.981,
+    0.508
+   ]
+  },
+  {
+   "id": "Reheat#1",
+   "label": "Reheat",
+   "box": [
+    0.913,
+    0.519,
+    0.983,
+    0.698
+   ]
+  }
+ ],
+ "display": [
+  0.128,
+  0.148,
+  0.235,
+  0.644
+ ]
+}

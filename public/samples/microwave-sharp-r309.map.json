@@ -1,0 +1,212 @@
+{
+ "name": "Sharp microwave",
+ "madeWith": "Cloud Gemini, mapped once from this file by the Fingertip team",
+ "buttons": [
+  {
+   "id": "Auto Cook#1",
+   "label": "Auto Cook",
+   "box": [
+    0.304,
+    0.492,
+    0.345,
+    0.649
+   ]
+  },
+  {
+   "id": "Frozen Pizza#1",
+   "label": "Frozen Pizza",
+   "box": [
+    0.41,
+    0.169,
+    0.447,
+    0.321
+   ]
+  },
+  {
+   "id": "Dinner Plate#1",
+   "label": "Dinner Plate",
+   "box": [
+    0.416,
+    0.463,
+    0.458,
+    0.621
+   ]
+  },
+  {
+   "id": "Defrost#1",
+   "label": "Defrost",
+   "box": [
+    0.483,
+    0.118,
+    0.517,
+    0.269
+   ]
+  },
+  {
+   "id": "Popcorn#1",
+   "label": "Popcorn",
+   "box": [
+    0.49,
+    0.311,
+    0.524,
+    0.468
+   ]
+  },
+  {
+   "id": "Beverage#1",
+   "label": "Beverage",
+   "box": [
+    0.498,
+    0.502,
+    0.532,
+    0.664
+   ]
+  },
+  {
+   "id": "Number 1#1",
+   "label": "Number 1",
+   "box": [
+    0.566,
+    0.131,
+    0.606,
+    0.24
+   ]
+  },
+  {
+   "id": "Number 2#1",
+   "label": "Number 2",
+   "box": [
+    0.573,
+    0.258,
+    0.613,
+    0.37
+   ]
+  },
+  {
+   "id": "Number 3#1",
+   "label": "Number 3",
+   "box": [
+    0.578,
+    0.392,
+    0.619,
+    0.503
+   ]
+  },
+  {
+   "id": "Power#1",
+   "label": "Power",
+   "box": [
+    0.583,
+    0.522,
+    0.622,
+    0.638
+   ]
+  },
+  {
+   "id": "Number 4#1",
+   "label": "Number 4",
+   "box": [
+    0.655,
+    0.126,
+    0.688,
+    0.236
+   ]
+  },
+  {
+   "id": "Number 5#1",
+   "label": "Number 5",
+   "box": [
+    0.659,
+    0.253,
+    0.695,
+    0.365
+   ]
+  },
+  {
+   "id": "Number 6#1",
+   "label": "Number 6",
+   "box": [
+    0.663,
+    0.385,
+    0.701,
+    0.501
+   ]
+  },
+  {
+   "id": "Number 0#1",
+   "label": "Number 0",
+   "box": [
+    0.669,
+    0.518,
+    0.706,
+    0.631
+   ]
+  },
+  {
+   "id": "Number 7#1",
+   "label": "Number 7",
+   "box": [
+    0.732,
+    0.122,
+    0.767,
+    0.233
+   ]
+  },
+  {
+   "id": "Number 8#1",
+   "label": "Number 8",
+   "box": [
+    0.743,
+    0.251,
+    0.775,
+    0.361
+   ]
+  },
+  {
+   "id": "Number 9#1",
+   "label": "Number 9",
+   "box": [
+    0.745,
+    0.381,
+    0.781,
+    0.494
+   ]
+  },
+  {
+   "id": "Clock#1",
+   "label": "Clock",
+   "box": [
+    0.751,
+    0.51,
+    0.788,
+    0.626
+   ]
+  },
+  {
+   "id": "Stop Clear#1",
+   "label": "Stop Clear",
+   "box": [
+    0.824,
+    0.148,
+    0.876,
+    0.297
+   ]
+  },
+  {
+   "id": "Start +30 Sec#1",
+   "label": "Start +30 Sec",
+   "box": [
+    0.83,
+    0.429,
+    0.891,
+    0.589
+   ]
+  }
+ ],
+ "display": [
+  0.054,
+  0.192,
+  0.18,
+  0.646
+ ]
+}
