@@ -186,3 +186,47 @@ export function alignAcrossDevices(refGray: Uint8ClampedArray, curGray: Uint8Cla
   const wide = wideAlign(refGray, curGray, w, h);
   return wide.confidence >= plain.confidence ? wide : plain;
 }
+
+export interface Rect {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+
+/**
+ * Follows a panel from frame to frame for handheld use: searches a small window around the last position,
+ * ignoring the area covered by the hand, so a phone held in one hand keeps the saved keys on the panel.
+ */
+export function track(refGray: Uint8ClampedArray, curGray: Uint8ClampedArray, prev: Alignment, hand: Rect | null, w = REF_W, h = REF_H): Alignment {
+  const e1 = edges(refGray, w, h), e2 = edges(curGray, w, h);
+  const cx = w / 2, cy = h / 2;
+  const ptx = prev.tx * w, pty = prev.ty * h;
+  const psx = prev.scale, psy = prev.scaleY ?? prev.scale;
+  let best = { sx: psx, sy: psy, tx: ptx, ty: pty, c: -2 };
+  for (let ds = -3; ds <= 3; ds++) {
+    const sx = psx * (1 + ds * 0.02), sy = psy * (1 + ds * 0.02);
+    for (let ty = Math.round(pty) - 6; ty <= Math.round(pty) + 6; ty++) {
+      for (let tx = Math.round(ptx) - 6; tx <= Math.round(ptx) + 6; tx++) {
+        let sr = 0, sc = 0, srr = 0, scc = 0, src = 0, n = 0;
+        for (let y = 1; y < h - 1; y += 2) {
+          const Y = Math.round((y - cy) * sy + cy + ty);
+          if (Y < 1 || Y >= h - 1) continue;
+          for (let x = 1; x < w - 1; x += 2) {
+            const X = Math.round((x - cx) * sx + cx + tx);
+            if (X < 1 || X >= w - 1) continue;
+            if (hand && X >= hand.x0 * w && X <= hand.x1 * w && Y >= hand.y0 * h && Y <= hand.y1 * h) continue;
+            const a = e1[y * w + x], b = e2[Y * w + X];
+            sr += a; sc += b; srr += a * a; scc += b * b; src += a * b; n++;
+          }
+        }
+        if (n < 300) continue;
+        const cov = src / n - (sr / n) * (sc / n);
+        const va = srr / n - (sr / n) ** 2, vb = scc / n - (sc / n) ** 2;
+        const c = va > 0 && vb > 0 ? cov / Math.sqrt(va * vb) : -1;
+        if (c > best.c) best = { sx, sy, tx, ty, c };
+      }
+    }
+  }
+  return { scale: best.sx, scaleY: best.sy, tx: best.tx / w, ty: best.ty / h, confidence: Math.max(0, best.c) };
+}

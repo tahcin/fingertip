@@ -40,6 +40,7 @@ export function quickIntent(text: string, buttons: Button[]): { intent: Intent; 
   if (/^(help|what can i (say|do))/.test(t)) return { intent: "help" };
   if (/^(repeat|say (that|it) again|again|what did you say)/.test(t)) return { intent: "repeat" };
   if (/(display|screen|what does it (say|show)|what.*showing)/.test(t)) return { intent: "read_display" };
+  if (/(bump dot|label (my|the) (keys|buttons)|mark (my|the) (keys|buttons)|stick(er)?s? on)/.test(t)) return { intent: "label" };
   if (/^(map|scan|read the (panel|buttons|keys)|map (it|this)|look again)/.test(t)) return { intent: "map" };
   if (/^(describe|what is on|what's on|what keys|layout)/.test(t)) return { intent: "describe" };
   if (/^(list|read out|name) (all )?(the )?(keys|buttons)/.test(t)) return { intent: "list" };

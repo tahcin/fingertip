@@ -21,7 +21,7 @@ const SAMPLES = [
 ];
 
 const HELP =
-  "You can say: map this panel. Where is Start. Reheat for two minutes. What does the display say. Describe the panel. List the buttons. Or stop.";
+  "You can say: map this panel. Where is Start. Reheat for two minutes. What does the display say. Describe the panel. List the buttons. Help me put bump dots on the keys. Or stop.";
 
 interface LogEntry {
   id: number;
@@ -63,6 +63,7 @@ export default function App() {
   const lastSaid = useRef("");
   const readingRef = useRef(false);
   const reqRef = useRef(0);
+  const recogniseRef = useRef<() => boolean>(() => false);
   const useSavedRef = useRef<(p: SavedPanel) => Promise<void>>(async () => undefined);
 
   const [phase, setPhase] = useState<Phase>("welcome");
@@ -164,15 +165,7 @@ export default function App() {
       if (!engine || busyRef.current) return;
       resetTask();
       // First look for a panel mapped before. Recognising it runs on the device, with no model and no internet.
-      if (!reason) {
-        const cur = grayFrom(engine.video);
-        let best: { p: SavedPanel; c: number } | null = null;
-        for (const p of listLocal().slice(0, 8)) {
-          const a = align(decodeGray(p.ref), cur);
-          if (!best || a.confidence > best.c) best = { p, c: a.confidence };
-        }
-        if (best && best.c >= 0.6) return useSavedRef.current(best.p);
-      }
+      if (!reason && recogniseRef.current()) return;
       say(reason ?? "Hold the camera still. Reading every key.");
       try {
         const m = await withProgress("map", () => mapPanel(engine.snapshot(1024)));
@@ -214,12 +207,13 @@ export default function App() {
     (keys: Button[], intro: string) => {
       const engine = engineRef.current;
       if (!engine || !keys.length) return;
+      if (!intro.startsWith("Let's mark")) engine.dwellPrompt = (label) => `On ${label}. Press it now.`;
       setSteps(keys);
       setStepIndex(0);
       setHover(null);
       engine.setTask(keys);
       const last = keys[keys.length - 1];
-      const more = /start/i.test(last.label) ? "" : " After that, the display may ask for more, like a weight or a size. Ask me what the display says.";
+      const more = /start/i.test(last.label) || intro.startsWith("Let's mark") ? "" : " After that, the display may ask for more, like a weight or a size. Ask me what the display says.";
       say(`${intro}${more} Follow the beeping to ${spoken(keys[0].label)}. Faster beeps mean closer.`);
     },
     [say],
@@ -330,6 +324,29 @@ export default function App() {
     say("Stopped.");
   }, [resetTask, say]);
 
+  /** Bump-dot mode: guides the finger to the keys people use most, so they can be marked for good. */
+  const labelKeys = useCallback(() => {
+    const m = mapRef.current;
+    const engine = engineRef.current;
+    if (!m || !engine) return;
+    const pick = (re: RegExp) => m.buttons.find((b) => re.test(b.label));
+    const keys = [
+      pick(/^(number\s*)?5$/i),
+      pick(/start/i),
+      pick(/stop|cancel|clear/i),
+      pick(/\+\s*30|plus 30|express|quick/i),
+    ].filter((b, i, a): b is Button => !!b && a.indexOf(b) === i);
+    if (!keys.length) return say("I could not find the usual keys on this panel. Ask me where a key is instead.");
+    engine.dwellPrompt = (label) => `On ${label}. Put a bump dot here, then lift your finger away.`;
+    addLog({ what: `Bump-dot mode: ${keys.map((k) => k.label).join(", ")}`, source: "rules", sent: "Nothing" });
+    guideTo(
+      keys,
+      `Let's mark the keys you will use most: ${keys.map((k) => spoken(k.label)).join(", ")}. The 5 key is the centre of the number pad, so a dot there lets you find every number by touch.`,
+    );
+  }, [say, addLog, guideTo]);
+  const labelRef = useRef(labelKeys);
+  labelRef.current = labelKeys;
+
   /** Handles a spoken or typed command. Obvious commands are matched by code; the rest go to Gemini Nano. */
   const handleUtterance = useCallback(
     async (text: string) => {
@@ -353,6 +370,7 @@ export default function App() {
         if (q.intent === "describe") return doDescribe();
         if (q.intent === "list") return say(`The keys are: ${m.buttons.map((b) => b.label).join(", ")}.`);
         if (q.intent === "stop") return stop();
+        if (q.intent === "label") return labelRef.current();
       }
       try {
         const u = await withProgress("understand", () =>
@@ -393,6 +411,8 @@ export default function App() {
             return say(`The keys are: ${m.buttons.map((b) => b.label).join(", ")}.`);
           case "stop":
             return stop();
+          case "label":
+            return labelRef.current();
           case "repeat":
             return say(lastSaid.current);
           case "help":
@@ -457,7 +477,15 @@ export default function App() {
           const total = engine.steps.length;
           if (i < total - 1) setTimeout(() => readRef.current("Display: "), 700);
         },
-        onPanelMoved: () => doMapRef.current("The panel moved. Hold still while I read it again."),
+        onLost: (lost) => {
+          if (lost) {
+            earcon("edge");
+            say("I have lost the panel. Point the camera back at it. I will not name keys until I can see it again.");
+          } else {
+            earcon("mapped");
+            say("Panel found again.");
+          }
+        },
       };
       try {
         if (sample) {
@@ -469,6 +497,8 @@ export default function App() {
           setCameras(devices.filter((d) => d.kind === "videoinput"));
           setStatus("Loading hand tracking");
           await engine.loadTracker();
+          // Zero taps for a panel seen before: recognise it as soon as the camera is on.
+          setTimeout(() => recogniseRef.current(), 1200);
         }
         engine.start();
         setStatus("");
@@ -514,6 +544,23 @@ export default function App() {
   );
 
   useSavedRef.current = useSaved;
+
+  /** Looks for a saved panel in the camera view, on the device. Returns true if one was found and loaded. */
+  recogniseRef.current = () => {
+    const engine = engineRef.current;
+    if (!engine || !engine.video.videoWidth) return false;
+    const cur = grayFrom(engine.video);
+    let best: { p: SavedPanel; c: number } | null = null;
+    for (const p of listLocal().slice(0, 8)) {
+      const a = align(decodeGray(p.ref), cur);
+      if (!best || a.confidence > best.c) best = { p, c: a.confidence };
+    }
+    if (best && best.c >= 0.6) {
+      useSaved(best.p);
+      return true;
+    }
+    return false;
+  };
 
   const doShare = useCallback(async () => {
     if (!currentSaved) return;
@@ -724,6 +771,9 @@ export default function App() {
                 <div className="row">
                   <button onClick={doDescribe} disabled={!map || !!busy}>
                     Describe the layout
+                  </button>
+                  <button onClick={labelKeys} disabled={!map || !!busy}>
+                    Mark keys with bump dots
                   </button>
                   <button onClick={() => readDisplayNow()} disabled={!map || !!busy}>
                     Read the display

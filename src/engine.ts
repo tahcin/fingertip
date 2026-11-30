@@ -4,6 +4,7 @@ import { createFingerTracker, type FingerTracker, type FingerReading } from "./l
 import { buttonAt, directionTo, spokenDirection, Debouncer, spoken, type Button } from "./lib/hittest";
 import { speak, earcon, startGuide, updateGuide, stopGuide } from "./lib/audio";
 import type { PanelMap } from "./lib/ai";
+import { grayFrom, track, align, moveBox, type Alignment, type Rect } from "./lib/align";
 
 export interface EngineEvents {
   onFinger?: (r: FingerReading | null) => void;
@@ -13,6 +14,8 @@ export interface EngineEvents {
   /** A step was pressed (the finger dwelt on it, then moved on). */
   onPressed?: (button: Button, index: number) => void;
   onPanelMoved?: () => void;
+  /** The panel left the camera view (true) or came back (false). */
+  onLost?: (lost: boolean) => void;
   onFps?: (fps: number, detectMs: number) => void;
   /** Guidance messages, so the app can caption them. */
   onSpeak?: (text: string) => void;
@@ -43,9 +46,6 @@ export class Engine {
 
   // Panel motion check
   private motionCanvas = document.createElement("canvas");
-  private reference: Uint8ClampedArray | null = null;
-  private movedSince = 0;
-  private lastMotionCheck = 0;
   motionCheck = true;
 
   constructor(video: HTMLVideoElement, overlay: HTMLCanvasElement) {
@@ -143,8 +143,59 @@ export class Engine {
   setMap(map: PanelMap | null) {
     this.map = map;
     this.debouncer.reset();
-    this.reference = map ? this.grabMotionFrame() : null;
-    this.movedSince = 0;
+    // Handheld tracking: remember the keys and the panel's look at this moment, then follow the panel.
+    this.base = map ? { buttons: map.buttons.map((b) => ({ ...b, box: [...b.box] as [number, number, number, number] })), display: map.display } : null;
+    this.trackRef = map && this.video.videoWidth ? grayFrom(this.video) : null;
+    this.trackState = { scale: 1, tx: 0, ty: 0, confidence: 1 };
+    this.lost = false;
+    this.lowSince = 0;
+  }
+
+  private base: { buttons: Button[]; display: PanelMap["display"] } | null = null;
+  private trackRef: Uint8ClampedArray | null = null;
+  private trackState: Alignment = { scale: 1, tx: 0, ty: 0, confidence: 1 };
+  private lastTrack = 0;
+  private lowSince = 0;
+  private lastReacquire = 0;
+  lost = false;
+  /** What to say when the finger reaches the target key (pressing, or placing a bump dot in label mode). */
+  dwellPrompt = (label: string) => `On ${label}. Press it now.`;
+
+  /** Re-locates the panel a few times a second so the keys stay on it while the phone moves in a hand. */
+  private follow(now: number, hand: FingerReading | null) {
+    if (this.sampleMode || !this.map || !this.base || !this.trackRef || now - this.lastTrack < 250) return;
+    this.lastTrack = now;
+    const cur = grayFrom(this.video);
+    let mask: Rect | null = null;
+    if (hand && hand.landmarks.length) {
+      let x0 = 1, y0 = 1, x1 = 0, y1 = 0;
+      for (const p of hand.landmarks) { x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); }
+      mask = { x0: x0 - 0.08, y0: y0 - 0.08, x1: x1 + 0.08, y1: 1 };
+    }
+    let a = track(this.trackRef, cur, this.trackState, mask);
+    if (a.confidence < 0.35 && now - this.lastReacquire > 1000) {
+      // Lost it: try a full search to find the panel again.
+      this.lastReacquire = now;
+      const wide = align(this.trackRef, cur);
+      if (wide.confidence > a.confidence) a = wide;
+    }
+    if (a.confidence >= 0.35) {
+      this.trackState = a;
+      this.lowSince = 0;
+      this.map.buttons = this.base.buttons.map((b) => ({ ...b, box: moveBox(b.box, a) }));
+      this.map.display = this.base.display ? moveBox(this.base.display, a) : null;
+      if (this.lost) {
+        this.lost = false;
+        this.events.onLost?.(false);
+      }
+    } else {
+      if (!this.lowSince) this.lowSince = now;
+      if (!this.lost && now - this.lowSince > 900) {
+        this.lost = true;
+        this.debouncer.reset();
+        this.events.onLost?.(true);
+      }
+    }
   }
 
   setTask(steps: Button[]) {
@@ -180,53 +231,6 @@ export class Engine {
     }
   }
 
-  private grabMotionFrame(): Uint8ClampedArray | null {
-    if (!this.video.videoWidth) return null;
-    const ctx = this.motionCanvas.getContext("2d", { willReadFrequently: true })!;
-    ctx.drawImage(this.video, 0, 0, MOTION_W, MOTION_H);
-    const d = ctx.getImageData(0, 0, MOTION_W, MOTION_H).data;
-    const g = new Uint8ClampedArray(MOTION_W * MOTION_H);
-    for (let i = 0; i < g.length; i++) g[i] = (d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]) / 10;
-    return g;
-  }
-
-  /** Compares the panel area (outside the hand) with the frame captured at mapping time. */
-  private checkMotion(now: number, hand: FingerReading | null) {
-    if (!this.motionCheck || !this.reference || !this.map || now - this.lastMotionCheck < 400) return;
-    this.lastMotionCheck = now;
-    const cur = this.grabMotionFrame();
-    if (!cur) return;
-    let hx0 = 2, hx1 = -1, hy0 = 2, hy1 = -1;
-    if (hand) {
-      for (const p of hand.landmarks) {
-        hx0 = Math.min(hx0, p.x); hx1 = Math.max(hx1, p.x);
-        hy0 = Math.min(hy0, p.y); hy1 = Math.max(hy1, p.y);
-      }
-      // The arm extends beyond the landmarks, so mask generously.
-      hx0 -= 0.12; hx1 += 0.12; hy0 -= 0.12; hy1 = 1;
-    }
-    let sum = 0, n = 0;
-    for (let y = 0; y < MOTION_H; y++) {
-      for (let x = 0; x < MOTION_W; x++) {
-        const nx = x / MOTION_W, ny = y / MOTION_H;
-        if (nx >= hx0 && nx <= hx1 && ny >= hy0 && ny <= hy1) continue;
-        sum += Math.abs(cur[y * MOTION_W + x] - this.reference[y * MOTION_W + x]);
-        n++;
-      }
-    }
-    const diff = n ? sum / n : 0;
-    if (diff > 18) {
-      if (!this.movedSince) this.movedSince = now;
-      if (now - this.movedSince > 1500) {
-        this.movedSince = 0;
-        this.reference = cur;
-        this.events.onPanelMoved?.();
-      }
-    } else {
-      this.movedSince = 0;
-    }
-  }
-
   private tick() {
     const now = performance.now();
     let reading: FingerReading | null = null;
@@ -249,7 +253,7 @@ export class Engine {
     this.events.onFinger?.(reading);
 
     const buttons = this.map?.buttons ?? [];
-    const raw = reading ? buttonAt(buttons, reading.x, reading.y) : null;
+    const raw = reading && !this.lost ? buttonAt(buttons, reading.x, reading.y) : null;
     const ev = this.debouncer.update(raw, now);
     if (ev) {
       if (ev.type === "enter") {
@@ -266,7 +270,7 @@ export class Engine {
     }
 
     this.guide(now, reading);
-    this.checkMotion(now, reading);
+    this.follow(now, reading);
     this.draw(reading);
   }
 
@@ -284,7 +288,7 @@ export class Engine {
       if (!this.dwelled && now - this.dwellSince > 350) {
         this.dwelled = true;
         earcon("success");
-        this.say(`On ${spoken(target.label)}. Press it now.`, true);
+        this.say(this.dwellPrompt(spoken(target.label)), true);
         this.events.onStepReached?.(this.stepIndex);
       }
     } else {

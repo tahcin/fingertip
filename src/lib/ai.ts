@@ -256,7 +256,7 @@ ${rows}`);
   return { text: r.response.text().trim(), source: (r.response.inferenceSource as Source) || "on_device" };
 }
 
-export type Intent = "map" | "guide" | "find" | "read_display" | "describe" | "list" | "stop" | "help" | "repeat" | "unknown";
+export type Intent = "map" | "guide" | "find" | "read_display" | "describe" | "list" | "stop" | "help" | "repeat" | "label" | "unknown";
 
 /** Turns what the person said into an action. Runs on Gemini Nano when available; the words stay on the device. */
 export async function understand(

@@ -1,0 +1,10 @@
+{
+  "name": "Fingertip",
+  "short_name": "Fingertip",
+  "description": "Hear the button under your finger on flat touch panels.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0b0d12",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}
