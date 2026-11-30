@@ -80,6 +80,9 @@ export class Engine {
     this.video.src = url;
     this.video.loop = true;
     this.video.muted = true;
+    // ?rate=0.33 plays recorded footage slowly (used to capture smooth demo video from a background tab).
+    const rate = Number(new URLSearchParams(location.search).get("rate") || "1");
+    this.video.playbackRate = rate > 0 && rate <= 2 ? rate : 1;
     await new Promise<void>((resolve) => {
       if (this.video.readyState >= 2) return resolve();
       this.video.onloadeddata = () => resolve();
