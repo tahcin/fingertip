@@ -131,9 +131,14 @@ export function speak(text: string, { interrupt = true, rate = 1.05, pitch = 1, 
   if (!voicesLoaded) loadVoices()
   if (interrupt) speechSynthesis.cancel()
   const u = new SpeechSynthesisUtterance(text)
-  if (voice) {
-    u.voice = voice
-    u.lang = voice.lang
+  // A network voice goes silent offline, so fall back to the best voice on the device.
+  let v = voice
+  if (v && !v.localService && !navigator.onLine) {
+    v = speechSynthesis.getVoices().filter((x) => x.localService && x.lang.startsWith('en')).sort((a, b) => voiceScore(b) - voiceScore(a))[0] ?? v
+  }
+  if (v) {
+    u.voice = v
+    u.lang = v.lang
   }
   u.rate = rate
   u.pitch = pitch
